@@ -273,3 +273,32 @@ def test_sus_and_cronbach_exact_math():
     assert compute_sus_score(worst) == 0.0
     mat = [[1, 1, 1], [2, 2, 2], [3, 3, 3], [4, 4, 4]]
     assert cronbach_alpha(mat) == 1.0
+
+
+def test_streaming_multipage_pdf_and_auto_commit(tmp_path, monkeypatch):
+    import json as _json
+    from PIL import Image
+    from backend.main import ASSETS_DIR
+
+    client = _isolated_client(tmp_path, monkeypatch)
+    demo_img = Image.open(ASSETS_DIR / "sample_filled_demo.jpg").convert("RGB")
+    blank_img = Image.open(ASSETS_DIR / "sample_blank_photo.jpg").convert("RGB")
+    pdf_buf = io.BytesIO()
+    demo_img.save(pdf_buf, format="PDF", save_all=True, append_images=[demo_img, blank_img], resolution=150.0)
+
+    r = client.post(
+        "/api/omr/scan-stream",
+        files=[("files", ("toplu_test.pdf", pdf_buf.getvalue(), "application/pdf"))],
+        data={"source_type": "optik_tarama", "threshold": "0.12", "auto_commit_clean": "true", "batch_name": "Toplu PDF"},
+    )
+    assert r.status_code == 200
+    events = [_json.loads(line) for line in r.text.strip().splitlines() if line.strip()]
+    types = [e["type"] for e in events]
+    assert types[0] == "start"
+    assert "progress" in types
+    assert types[-1] == "done"
+    done = events[-1]
+    assert done["processed_pages"] == 3
+    assert done["auto_saved"] >= 2
+    assert client.get("/api/responses").json()["total"] == done["auto_saved"]
+

@@ -75,6 +75,71 @@ def _compute_local_ink(gray: np.ndarray, cw: int, ch: int) -> Tuple[np.ndarray, 
     return ink, page_ink_p95, dark_thr
 
 
+def iter_pages_from_path(filename: str, file_path: Path):
+    """Yield (page_idx_1based, total_pages, page_label, bgr_ndarray) one page at a time from disk.
+
+    Keeps peak RAM constant (~50 MB) even for 500 MB+ / 300-page scanned PDFs.
+    """
+    ext = Path(filename).suffix.lower()
+    if ext == ".pdf":
+        import pypdfium2 as pdfium
+
+        doc = pdfium.PdfDocument(str(file_path))
+        try:
+            n_pages = len(doc)
+            for idx in range(n_pages):
+                page = doc[idx]
+                try:
+                    pw, ph = page.get_size()
+                    # Cap rendered dimensions around ~1654x2400 so 600 DPI huge PDFs stay crisp and memory-safe
+                    scale = min(200.0 / 72.0, 2350.0 / max(float(pw or 1), float(ph or 1), 1.0))
+                    scale = max(1.0, scale)
+                    bitmap = page.render(scale=scale)
+                    try:
+                        pil_img = bitmap.to_pil().convert("RGB")
+                    finally:
+                        bitmap.close()
+                    arr = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
+                    pil_img.close()
+                    label = f"{filename} (Sayfa {idx + 1}/{n_pages})" if n_pages > 1 else filename
+                    yield (idx + 1, n_pages, label, arr)
+                finally:
+                    page.close()
+        finally:
+            doc.close()
+        return
+
+    with Image.open(file_path) as raw_img:
+        pil_img = ImageOps.exif_transpose(raw_img)
+        max_dim = max(pil_img.size)
+        if max_dim > 2800:
+            ratio = 2800.0 / max_dim
+            pil_img = pil_img.resize(
+                (max(1, int(pil_img.width * ratio)), max(1, int(pil_img.height * ratio))),
+                Image.Resampling.LANCZOS,
+            )
+        if pil_img.mode == "RGBA":
+            bg = Image.new("RGB", pil_img.size, (255, 255, 255))
+            bg.paste(pil_img, mask=pil_img.split()[3])
+            pil_img = bg
+        else:
+            pil_img = pil_img.convert("RGB")
+        arr = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
+    yield (1, 1, filename, arr)
+
+
+def cleanup_scan_files(scan_id: str, delete_warped: bool = False) -> None:
+    try:
+        (SCANS_DIR / f"{scan_id}_orig.jpg").unlink(missing_ok=True)
+    except Exception:
+        pass
+    if delete_warped:
+        try:
+            (SCANS_DIR / f"{scan_id}_warped.jpg").unlink(missing_ok=True)
+        except Exception:
+            pass
+
+
 def load_pages_from_bytes(filename: str, data: bytes) -> List[Tuple[str, np.ndarray]]:
     """Decode image or multi-page PDF bytes into a list of (page_label, bgr_ndarray)."""
     ext = Path(filename).suffix.lower()

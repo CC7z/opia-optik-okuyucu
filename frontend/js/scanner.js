@@ -21,6 +21,8 @@ export function initScanner(schema, onDataChanged) {
     threshold: schema.default_threshold ?? 0.12,
     manualCorners: [],
     dragIdx: -1,
+    activeAbort: null,
+    isNativeStreaming: false,
   };
 
   const els = {
@@ -33,8 +35,12 @@ export function initScanner(schema, onDataChanged) {
     btnCamera: document.getElementById('btn-omr-camera'),
     btnDemoFilled: document.getElementById('btn-demo-filled'),
     btnDemoBlank: document.getElementById('btn-demo-blank'),
+    chkAutoCommit: document.getElementById('chk-auto-commit'),
     progress: document.getElementById('omr-progress'),
     progressText: document.getElementById('omr-progress-text'),
+    progressBar: document.getElementById('omr-progress-bar'),
+    progressStats: document.getElementById('omr-progress-stats'),
+    btnCancelScan: document.getElementById('btn-cancel-scan'),
     batchSection: document.getElementById('omr-batch-section'),
     batchSummary: document.getElementById('omr-batch-summary'),
     batchName: document.getElementById('omr-batch-name'),
@@ -73,13 +79,115 @@ export function initScanner(schema, onDataChanged) {
   els.sliderThreshold.value = String(state.threshold);
   els.thresholdValue.textContent = state.threshold.toFixed(2);
 
-  function setBusy(busy, msg = 'Formlar hizalanıyor ve okunuyor...') {
+  function setBusy(busy, msg = 'Formlar hizalanıyor ve okunuyor...', canCancel = false) {
     els.progress.classList.toggle('hidden', !busy);
     els.progressText.textContent = msg;
+    if (!busy) {
+      if (els.progressBar) els.progressBar.style.width = '0%';
+      if (els.progressStats) els.progressStats.innerHTML = '';
+    }
+    if (els.btnCancelScan) {
+      els.btnCancelScan.classList.toggle('hidden', !busy || !canCancel);
+      els.btnCancelScan.disabled = false;
+      els.btnCancelScan.textContent = 'Durdur';
+    }
     els.btnBrowse.disabled = busy;
     els.btnCamera.disabled = busy;
     els.btnDemoFilled.disabled = busy;
     els.btnDemoBlank.disabled = busy;
+  }
+
+  function renderProgressStats(ev) {
+    if (!els.progressStats) return;
+    const parts = [];
+    if (ev.processed_pages != null) parts.push(`<span>İşlenen: <strong>${ev.processed_pages}</strong></span>`);
+    if (ev.auto_saved > 0) parts.push(`<span class="st-ok">Oto Kayıt: ${ev.auto_saved}</span>`);
+    if (ev.queued_pages > 0) parts.push(`<span class="st-warn">İnceleme Kuyruğu: ${ev.queued_pages}</span>`);
+    if (ev.auto_declined > 0) parts.push(`<span class="st-danger">Rıza Reddi (Silindi): ${ev.auto_declined}</span>`);
+    els.progressStats.innerHTML = parts.join('');
+  }
+
+  function handleStreamEvent(ev) {
+    if (!ev || !ev.type) return;
+    if (ev.type === 'cancelled') {
+      state.isNativeStreaming = false;
+      setBusy(false);
+      return;
+    }
+    if (ev.type === 'start') {
+      setBusy(true, `${ev.total_files || 1} dosya akışla okunuyor...`, true);
+      if (els.progressBar) els.progressBar.style.width = '2%';
+      renderProgressStats({ processed_pages: 0, auto_saved: 0, queued_pages: 0, auto_declined: 0 });
+      return;
+    }
+    if (ev.type === 'progress') {
+      const fIdx = ev.file_idx || 1;
+      const fTot = ev.total_files || 1;
+      const pIdx = ev.page || 0;
+      const pTot = ev.total_pages || 0;
+      let pct = 5;
+      let msg = `${ev.file || 'Dosya'} açılıyor...`;
+      if (pTot > 0 && pIdx > 0) {
+        const fileFrac = ((fIdx - 1) + (pIdx - 1) / pTot) / fTot;
+        pct = Math.min(99, Math.max(3, Math.round(fileFrac * 100)));
+        msg = `${ev.file} — Sayfa ${pIdx} / ${pTot} okunuyor... (%${pct})`;
+      } else if (fTot > 1) {
+        pct = Math.min(95, Math.max(3, Math.round(((fIdx - 1) / fTot) * 100)));
+        msg = `Dosya ${fIdx}/${fTot}: ${ev.file || ''} okunuyor...`;
+      }
+      els.progressText.textContent = msg;
+      if (els.progressBar) els.progressBar.style.width = `${pct}%`;
+      renderProgressStats(ev);
+      return;
+    }
+    if (ev.type === 'page_ready' && ev.scan) {
+      const wasEmpty = state.queue.length === 0 || state.activeIdx < 0;
+      state.queue.push({ ...ev.scan, saved: false, edited: false });
+      if (wasEmpty) state.activeIdx = state.queue.length - 1;
+      renderProgressStats(ev);
+      renderAll();
+      return;
+    }
+    if (ev.type === 'error') {
+      showToast(`${ev.file || 'Dosya'}: ${ev.error || 'Okuma hatası'}`, 'error');
+      return;
+    }
+    if (ev.type === 'done') {
+      state.isNativeStreaming = false;
+      state.activeAbort = null;
+      if (els.progressBar) els.progressBar.style.width = '100%';
+      setBusy(false);
+
+      const parts = [];
+      if (ev.processed_pages > 0) parts.push(`${ev.processed_pages} sayfa işlendi`);
+      if (ev.auto_saved > 0) parts.push(`${ev.auto_saved} sorunsuz otomatik kaydedildi`);
+      if (ev.queued_pages > 0) parts.push(`${ev.queued_pages} inceleme kuyruğunda`);
+      if (ev.auto_declined > 0) parts.push(`${ev.auto_declined} rıza reddi otomatik silindi`);
+      if (ev.cancelled) parts.unshift('Durduruldu');
+
+      if (parts.length) {
+        showToast(parts.join(' · '), ev.cancelled ? 'warn' : 'ok');
+      }
+      if (ev.auto_saved > 0) {
+        onDataChanged();
+      }
+    }
+  }
+
+  if (typeof window !== 'undefined') {
+    window.__opiaScanEvent = handleStreamEvent;
+  }
+
+  if (els.btnCancelScan) {
+    els.btnCancelScan.addEventListener('click', () => {
+      els.btnCancelScan.disabled = true;
+      els.btnCancelScan.textContent = 'Durduruluyor...';
+      if (state.isNativeStreaming && window.AndroidNative?.cancelActiveScan) {
+        window.AndroidNative.cancelActiveScan();
+      } else if (state.activeAbort) {
+        state.activeAbort.abort();
+      }
+    });
   }
 
   function setSourceMode(src) {
@@ -91,8 +199,26 @@ export function initScanner(schema, onDataChanged) {
   els.modePhoto.addEventListener('click', () => setSourceMode('optik_fotograf'));
   els.modeScan.addEventListener('click', () => setSourceMode('optik_tarama'));
 
-  els.btnBrowse.addEventListener('click', () => els.fileInput.click());
-  els.btnCamera.addEventListener('click', () => els.camInput.click());
+  els.btnBrowse.addEventListener('click', () => {
+    if (typeof window !== 'undefined' && window.AndroidNative?.pickAndScanNative) {
+      state.isNativeStreaming = true;
+      const autoCommit = Boolean(els.chkAutoCommit?.checked);
+      const batch = (els.batchName?.value || '').trim();
+      window.AndroidNative.pickAndScanNative(state.sourceType, state.threshold, autoCommit, batch);
+      return;
+    }
+    els.fileInput.click();
+  });
+  els.btnCamera.addEventListener('click', () => {
+    if (typeof window !== 'undefined' && window.AndroidNative?.captureAndScanNative) {
+      state.isNativeStreaming = true;
+      const autoCommit = Boolean(els.chkAutoCommit?.checked);
+      const batch = (els.batchName?.value || '').trim();
+      window.AndroidNative.captureAndScanNative(state.sourceType, state.threshold, autoCommit, batch);
+      return;
+    }
+    els.camInput.click();
+  });
   els.fileInput.addEventListener('change', (e) => {
     if (e.target.files?.length) handleFiles(Array.from(e.target.files));
     e.target.value = '';
@@ -123,12 +249,86 @@ export function initScanner(schema, onDataChanged) {
   els.btnDemoBlank.addEventListener('click', () => runDemo('blank'));
 
   async function handleFiles(files) {
+    const autoCommit = Boolean(els.chkAutoCommit?.checked);
+    const batch = (els.batchName?.value || '').trim();
+    const fd = new FormData();
+    for (const f of files) fd.append('files', f);
+    fd.append('source_type', state.sourceType);
+    fd.append('threshold', String(state.threshold));
+    fd.append('auto_commit_clean', autoCommit ? 'true' : 'false');
+    fd.append('batch_name', batch);
+
+    // Web streaming path via NDJSON (supports 500 MB+ multi-page PDFs with live progress)
+    if (!(typeof window !== 'undefined' && window.AndroidNative)) {
+      const controller = new AbortController();
+      state.activeAbort = controller;
+      setBusy(true, `${files.length} dosya sunucuya aktarılıyor...`, true);
+      if (els.progressBar) els.progressBar.style.width = '3%';
+      let sawDone = false;
+      try {
+        const res = await fetch('/api/omr/scan-stream', {
+          method: 'POST',
+          body: fd,
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          let msg = `Tarama başarısız (${res.status})`;
+          try {
+            const j = await res.json();
+            if (j?.detail) msg = j.detail;
+          } catch {
+            /* ignore */
+          }
+          throw new Error(msg);
+        }
+        const reader = res.body?.getReader();
+        if (!reader) throw new Error('Akış okuyucu başlatılamadı.');
+        const decoder = new TextDecoder('utf-8');
+        let buffer = '';
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed) continue;
+            try {
+              const ev = JSON.parse(trimmed);
+              if (ev.type === 'done') sawDone = true;
+              handleStreamEvent(ev);
+            } catch {
+              /* ignore malformed line */
+            }
+          }
+        }
+        if (buffer.trim()) {
+          try {
+            const ev = JSON.parse(buffer.trim());
+            if (ev.type === 'done') sawDone = true;
+            handleStreamEvent(ev);
+          } catch {
+            /* ignore */
+          }
+        }
+        if (!sawDone) setBusy(false);
+      } catch (err) {
+        if (err?.name === 'AbortError') {
+          showToast('Tarama kullanıcı tarafından durduruldu.', 'warn');
+        } else {
+          showToast(err.message || 'Tarama hatası', 'error');
+        }
+        setBusy(false);
+      } finally {
+        state.activeAbort = null;
+      }
+      return;
+    }
+
+    // Fallback (only if Android WebView drag-drop is ever triggered)
     setBusy(true, `${files.length} dosya okunuyor ve hizalanıyor...`);
     try {
-      const fd = new FormData();
-      for (const f of files) fd.append('files', f);
-      fd.append('source_type', state.sourceType);
-      fd.append('threshold', String(state.threshold));
       const data = await apiFetch('/api/omr/scan', { method: 'POST', body: fd });
       if (data.errors?.length) {
         data.errors.forEach((er) => showToast(`${er.file}: ${er.error}`, 'error'));

@@ -188,6 +188,28 @@ class ApiRouter(
         }
     }
 
+    fun commitSingleScanResult(res: JSONObject, sourceType: String, batchName: String): Boolean {
+        val ans = res.optJSONObject("answers") ?: JSONObject()
+        if (QualityAnalyzer.isConsentDeclined(ans)) return false
+        val scanId = res.getString("scan_id")
+        val warpedImg = res.optString("warped_image_url", "").ifBlank { "/scans/${scanId}_warped.jpg" }
+        val meta = JSONObject()
+            .put("alignment", res.optJSONObject("alignment") ?: JSONObject())
+            .put("threshold", res.optDouble("threshold", SurveySchema.DEFAULT_THRESHOLD))
+            .put("boxes", res.optJSONArray("boxes") ?: JSONArray())
+        val src = if (sourceType == "optik_tarama" || sourceType == "optik_fotograf") sourceType else "optik_fotograf"
+        val item = JSONObject()
+            .put("source", src)
+            .put("source_file", res.optString("source_file", ""))
+            .put("batch_name", batchName.ifBlank { "Optik Tarama" })
+            .put("scan_id", scanId)
+            .put("warped_image", warpedImg)
+            .put("answers", ans)
+            .put("meta", meta)
+        val inserted = db.bulkCreate(listOf(item))
+        return inserted.isNotEmpty()
+    }
+
     private fun handleOmrScan(bodyStr: String): String {
         val payload = JSONObject(bodyStr)
         val fields = payload.optJSONObject("fields") ?: JSONObject()
@@ -206,15 +228,11 @@ class ApiRouter(
             val fname = f.optString("name", "yukleme.jpg")
             try {
                 val bytes = Base64.decode(f.getString("base64"), Base64.DEFAULT)
-                val pages = omr.loadPagesFromBytes(fname, bytes)
-                for ((label, bgr) in pages) {
-                    val res = try {
-                        omr.processImageBgr(bgr, label, srcType, thr)
-                    } finally {
-                        bgr.release()
-                    }
+                omr.forEachPageFromBytes(fname, bytes) { _, _, label, bgr ->
+                    val res = omr.processImageBgr(bgr, label, srcType, thr)
                     db.savePendingScan(res)
                     scans.put(res)
+                    true
                 }
             } catch (e: Exception) {
                 errors.put(JSONObject().put("file", fname).put("error", e.message ?: "Bilinmeyen hata"))

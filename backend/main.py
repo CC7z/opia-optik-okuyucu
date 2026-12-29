@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import json
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import cv2
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -32,7 +34,8 @@ from backend.google_forms import (
 from backend.omr.engine import (
     DEFAULT_THRESHOLD,
     SCANS_DIR,
-    load_pages_from_bytes,
+    cleanup_scan_files,
+    iter_pages_from_path,
     load_template,
     process_image_bgr,
 )
@@ -44,7 +47,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 ASSETS_DIR = BASE_DIR / "assets"
 FRONTEND_DIR = BASE_DIR / "frontend"
 
-app = FastAPI(title="Opia TÜBİTAK 2204-A Optik Okuyucu & İstatistik Platformu", version="1.1.0")
+app = FastAPI(title="Opia TÜBİTAK 2204-A Optik Okuyucu & İstatistik Platformu", version="1.2.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -117,6 +120,24 @@ def api_schema() -> Dict[str, Any]:
 
 # ---------- OMR Endpoints ----------
 
+async def _spool_upload_to_disk(upload: UploadFile) -> Path:
+    """Stream an UploadFile to a temporary disk file in 1 MB chunks (zero full-file RAM spike)."""
+    suffix = Path(upload.filename or "upload.bin").suffix.lower() or ".bin"
+    fd, tmp_name = tempfile.mkstemp(prefix="opia_up_", suffix=suffix)
+    tmp_path = Path(tmp_name)
+    try:
+        with open(fd, "wb") as out:
+            while True:
+                chunk = await upload.read(1024 * 1024)
+                if not chunk:
+                    break
+                out.write(chunk)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
+    return tmp_path
+
+
 @app.post("/api/omr/scan")
 async def api_omr_scan(
     files: List[UploadFile] = File(...),
@@ -133,10 +154,10 @@ async def api_omr_scan(
     errors: List[Dict[str, str]] = []
     for f in files:
         fname = f.filename or "yukleme.jpg"
+        tmp_path: Optional[Path] = None
         try:
-            data = await f.read()
-            pages = load_pages_from_bytes(fname, data)
-            for label, bgr in pages:
+            tmp_path = await _spool_upload_to_disk(f)
+            for _page_idx, _total_pages, label, bgr in iter_pages_from_path(fname, tmp_path):
                 res = process_image_bgr(
                     bgr,
                     source_file=label,
@@ -148,11 +169,162 @@ async def api_omr_scan(
                 results.append(res)
         except Exception as exc:
             errors.append({"file": fname, "error": str(exc)})
+        finally:
+            if tmp_path is not None:
+                tmp_path.unlink(missing_ok=True)
 
     if not results and errors:
         raise HTTPException(status_code=400, detail=f"Dosya okunamadı: {errors[0]['error']}")
 
     return {"scans": results, "errors": errors}
+
+
+@app.post("/api/omr/scan-stream")
+async def api_omr_scan_stream(
+    files: List[UploadFile] = File(...),
+    source_type: str = Form("optik_fotograf"),
+    threshold: float = Form(DEFAULT_THRESHOLD),
+    auto_commit_clean: bool = Form(False),
+    batch_name: str = Form(""),
+):
+    """Stream page-by-page NDJSON progress & results for 500 MB+ multi-hundred-page PDFs."""
+    if not files:
+        raise HTTPException(status_code=400, detail="En az bir dosya yükleyin.")
+    if source_type not in ("optik_tarama", "optik_fotograf"):
+        source_type = "optik_fotograf"
+    thr = max(0.05, min(0.50, float(threshold)))
+
+    # Spool all uploads to disk in 1 MB chunks BEFORE entering generator (UploadFile closes after handler returns)
+    spooled: List[tuple[str, Path]] = []
+    try:
+        for f in files:
+            fname = f.filename or "yukleme.jpg"
+            spooled.append((fname, await _spool_upload_to_disk(f)))
+    except Exception:
+        for _, p in spooled:
+            p.unlink(missing_ok=True)
+        raise
+
+    def _event_stream():
+        processed_pages = 0
+        queued_pages = 0
+        auto_saved = 0
+        auto_declined = 0
+        errors: List[Dict[str, str]] = []
+        total_files = len(spooled)
+        yield json.dumps({"type": "start", "total_files": total_files, "auto_commit_clean": auto_commit_clean}, ensure_ascii=False) + "\n"
+        try:
+            for file_idx, (fname, tmp_path) in enumerate(spooled, start=1):
+                yield json.dumps(
+                    {
+                        "type": "progress",
+                        "file": fname,
+                        "file_idx": file_idx,
+                        "total_files": total_files,
+                        "page": 0,
+                        "total_pages": 0,
+                        "processed_pages": processed_pages,
+                        "queued_pages": queued_pages,
+                        "auto_saved": auto_saved,
+                        "auto_declined": auto_declined,
+                    },
+                    ensure_ascii=False,
+                ) + "\n"
+                try:
+                    for page_idx, total_pages, label, bgr in iter_pages_from_path(fname, tmp_path):
+                        yield json.dumps(
+                            {
+                                "type": "progress",
+                                "file": fname,
+                                "file_idx": file_idx,
+                                "total_files": total_files,
+                                "page": page_idx,
+                                "total_pages": total_pages,
+                                "processed_pages": processed_pages,
+                                "queued_pages": queued_pages,
+                                "auto_saved": auto_saved,
+                                "auto_declined": auto_declined,
+                            },
+                            ensure_ascii=False,
+                        ) + "\n"
+                        res = process_image_bgr(
+                            bgr,
+                            source_file=label,
+                            source_type=source_type,
+                            threshold=thr,
+                            save_artifacts=True,
+                        )
+                        processed_pages += 1
+                        summary = res.get("summary") or {}
+                        declined = bool(summary.get("consent_declined"))
+                        needs_review = bool(summary.get("needs_review"))
+                        scan_id = res["scan_id"]
+
+                        bulk_auto = auto_commit_clean and total_pages > 1
+                        if declined and bulk_auto:
+                            auto_declined += 1
+                            cleanup_scan_files(scan_id, delete_warped=True)
+                        elif bulk_auto and not needs_review:
+                            inserted = bulk_create_responses(
+                                [
+                                    {
+                                        "source": source_type,
+                                        "source_file": res.get("source_file", label),
+                                        "batch_name": batch_name.strip() or "Optik Tarama",
+                                        "scan_id": scan_id,
+                                        "warped_image": res.get("warped_image_url") or f"/scans/{scan_id}_warped.jpg",
+                                        "answers": res.get("answers", {}),
+                                        "meta": {
+                                            "alignment": res.get("alignment"),
+                                            "threshold": res.get("threshold"),
+                                            "boxes": res.get("boxes"),
+                                        },
+                                    }
+                                ]
+                            )
+                            if inserted:
+                                auto_saved += 1
+                                cleanup_scan_files(scan_id, delete_warped=False)
+                            else:
+                                auto_declined += 1
+                                cleanup_scan_files(scan_id, delete_warped=True)
+                        else:
+                            save_pending_scan(res)
+                            queued_pages += 1
+                            yield json.dumps(
+                                {
+                                    "type": "page_ready",
+                                    "scan": res,
+                                    "processed_pages": processed_pages,
+                                    "queued_pages": queued_pages,
+                                    "auto_saved": auto_saved,
+                                    "auto_declined": auto_declined,
+                                },
+                                ensure_ascii=False,
+                            ) + "\n"
+                except Exception as exc:
+                    err = {"file": fname, "error": str(exc)}
+                    errors.append(err)
+                    yield json.dumps({"type": "error", **err}, ensure_ascii=False) + "\n"
+                finally:
+                    tmp_path.unlink(missing_ok=True)
+        finally:
+            for _, p in spooled:
+                p.unlink(missing_ok=True)
+            yield json.dumps(
+                {
+                    "type": "done",
+                    "cancelled": False,
+                    "processed_pages": processed_pages,
+                    "queued_pages": queued_pages,
+                    "auto_saved": auto_saved,
+                    "auto_declined": auto_declined,
+                    "errors": errors,
+                },
+                ensure_ascii=False,
+            ) + "\n"
+
+    return StreamingResponse(_event_stream(), media_type="application/x-ndjson")
 
 
 @app.post("/api/omr/scan-demo")

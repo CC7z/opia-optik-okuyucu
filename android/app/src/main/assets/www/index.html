@@ -74,18 +74,31 @@
           </svg>
         </div>
         <p class="dropzone-title">Optik formları buraya sürükleyip bırakın</p>
-        <p class="dropzone-hint">JPG, PNG, WebP, TIFF veya çok sayfalı PDF · Birden fazla form aynı anda okunabilir</p>
+        <p class="dropzone-hint">JPG, PNG, WebP, TIFF veya büyük çok sayfalı PDF · 500 MB+ PDF'ler sayfa sayfa akışla RAM şişmeden okunur</p>
         <div class="dropzone-actions">
-          <button id="btn-omr-browse" type="button" class="btn btn-primary">Dosya Seç</button>
+          <button id="btn-omr-browse" type="button" class="btn btn-primary">Dosya / PDF Seç</button>
           <button id="btn-omr-camera" type="button" class="btn btn-secondary">Kamerayla Çek</button>
           <button id="btn-demo-filled" type="button" class="btn btn-ghost">Örnek Dolu Formla Dene</button>
           <button id="btn-demo-blank" type="button" class="btn btn-ghost">Boş Formla Dene</button>
         </div>
+        <label class="bulk-mode-toggle">
+          <input id="chk-auto-commit" type="checkbox" checked />
+          <span><strong>Toplu PDF Modu:</strong> Çok sayfalı PDF'lerde sorunsuz formları okundukça otomatik kaydet, "katılmak istemiyorum" diyenleri sil, yalnız kontrol gerekenleri kuyrukta göster</span>
+        </label>
       </div>
 
-      <div id="omr-progress" class="inline-banner hidden" aria-live="polite">
-        <div class="spinner"></div>
-        <span id="omr-progress-text">Formlar hizalanıyor ve okunuyor...</span>
+      <div id="omr-progress" class="stream-progress-card hidden" aria-live="polite">
+        <div class="stream-progress-top">
+          <div class="stream-progress-title">
+            <div class="spinner"></div>
+            <span id="omr-progress-text">Formlar hizalanıyor ve okunuyor...</span>
+          </div>
+          <button id="btn-cancel-scan" type="button" class="btn btn-danger btn-xs hidden">Durdur</button>
+        </div>
+        <div class="stream-bar-track">
+          <div id="omr-progress-bar" class="stream-bar-fill" style="width: 0%"></div>
+        </div>
+        <div id="omr-progress-stats" class="stream-progress-stats"></div>
       </div>
 
       <div id="omr-batch-section" class="hidden">

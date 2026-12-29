@@ -62,16 +62,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.1.${{ github.run_number }}"
+          TAG="v1.2.${{ github.run_number }}"
           cat <<'EOF' > /tmp/release-notes.md
-          Opia Optik Okuyucu v1.1.0 (versionCode 2) — Yeni Özellikler:
-          - Ters madde tespiti (SUS S2, S4, S6, S8, S10) ve psikometrik rastgele/tutarsız işaretleme analizi (D_PN, LongString, anlamsal çelişki, tek tıkla temizleme)
-          - 'Hayır, katılmak istemiyorum.' diyen kayıtların otomatik reddedilmesi ve silinmesi
-          - İleri istatistik bilimleri (%95 GA, Cronbach α ham/temiz karşılaştırma, madde-toplam r, tek örneklem t-testi, Spearman ρ / Pearson r matrisi, Kruskal-Wallis H, Mann-Whitney U, OLS regresyon)
-          - PNG olarak indirilebilir yayın kalitesinde grafikler (Radar, Kutu Grafiği, Ayrışan Likert, Korelasyon Isı Haritası, Saçılım + Regresyon) ve 7 sekmeli Excel dışa aktarım
-          - Azaltılmış OMR hassasiyeti ve dağınık/silik işaretleme + eğik kağıt iyileştirmeleri
-          - Sabit uygulama imza anahtarı (v1.1.0 sonrası sürümler doğrudan üzerine güncellenir)
+          Opia Optik Okuyucu v1.2.0 (versionCode 3) — Yeni Özellikler:
+          - 500 MB+ / yüzlerce sayfalık PDF desteği: Android'de sıfır Base64 yerel dosya akışı (ContentResolver + ParcelFileDescriptor) ve sayfa sayfa OMR (RAM ~50 MB sabit, OOM çökmesi yok)
+          - Canlı ilerleme çubuğu ("Sayfa X / Y okunuyor..."), oto-kayıt / kuyruk / rıza reddi canlı sayaçları, "Durdur" butonu ve tarama sırasında ekranı açık tutma
+          - Toplu PDF Modu: Çok sayfalı PDF'lerde sorunsuz formları okundukça otomatik veritabanına kaydetme, "katılmak istemiyorum" diyenleri anında silme, yalnızca kontrol gerekenleri inceleme kuyruğuna alma
+          - Sabit uygulama imza anahtarı (v1.1.5 üzerine doğrudan "Güncelle" ile kurulur)
           EOF
           gh release create "$TAG" dist/opia-optik-okuyucu-release.apk dist/opia-optik-okuyucu-debug.apk \
-            --title "Opia Optik Okuyucu $TAG (v1.1.0)" \
+            --title "Opia Optik Okuyucu $TAG (v1.2.0)" \
             --notes-file /tmp/release-notes.md

@@ -192,40 +192,191 @@ class OmrEngine(private val context: Context) {
         return m
     }
 
-    fun loadPagesFromBytes(filename: String, data: ByteArray): List<Pair<String, Mat>> {
+    private fun renderPdfRenderer(
+        renderer: PdfRenderer,
+        filename: String,
+        onPage: (pageIdx1: Int, totalPages: Int, label: String, bgr: Mat) -> Boolean
+    ) {
+        val count = renderer.pageCount
+        for (i in 0 until count) {
+            var bgr: Mat? = null
+            val label = if (count > 1) "$filename (Sayfa ${i + 1}/$count)" else filename
+            try {
+                renderer.openPage(i).use { page ->
+                    val pw = page.width.coerceAtLeast(1)
+                    val ph = page.height.coerceAtLeast(1)
+                    var targetW = 1654
+                    var scale = targetW.toFloat() / pw
+                    var targetH = (ph * scale).roundToInt().coerceAtLeast(100)
+                    if (targetH > 2450) {
+                        scale = 2450f / ph
+                        targetH = 2450
+                        targetW = (pw * scale).roundToInt().coerceAtLeast(100)
+                    }
+                    val bmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+                    bmp.eraseColor(Color.WHITE)
+                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    val rgba = Mat()
+                    Utils.bitmapToMat(bmp, rgba)
+                    bmp.recycle()
+                    val matBgr = Mat()
+                    Imgproc.cvtColor(rgba, matBgr, Imgproc.COLOR_RGBA2BGR)
+                    rgba.release()
+                    bgr = matBgr
+                }
+                val keepGoing = onPage(i + 1, count, label, bgr!!)
+                if (!keepGoing) break
+            } finally {
+                bgr?.release()
+            }
+        }
+    }
+
+    private fun renderPdfFromPfd(
+        pfd: ParcelFileDescriptor,
+        filename: String,
+        onPage: (pageIdx1: Int, totalPages: Int, label: String, bgr: Mat) -> Boolean
+    ) {
+        PdfRenderer(pfd).use { renderer ->
+            renderPdfRenderer(renderer, filename, onPage)
+        }
+    }
+
+    private fun decodeImageFromUri(uri: android.net.Uri, filename: String): Mat {
+        val resolver = context.contentResolver
+        val optsBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, optsBounds)
+        } ?: throw IllegalArgumentException("Dosya açılamadı: $filename")
+
+        var sample = 1
+        while (max(optsBounds.outWidth / sample, optsBounds.outHeight / sample) > 2800) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        var bmp = resolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, opts)
+        } ?: throw IllegalArgumentException("Görsel çözümlenemedi: $filename")
+
+        val orient = try {
+            resolver.openInputStream(uri)?.use { stream ->
+                ExifInterface(stream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            } ?: ExifInterface.ORIENTATION_NORMAL
+        } catch (_: Exception) {
+            ExifInterface.ORIENTATION_NORMAL
+        }
+        val matRot = Matrix()
+        when (orient) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> matRot.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matRot.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matRot.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matRot.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matRot.postScale(1f, -1f)
+        }
+        if (!matRot.isIdentity) {
+            val rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matRot, true)
+            bmp.recycle()
+            bmp = rotated
+        }
+        val rgba = Mat()
+        Utils.bitmapToMat(bmp, rgba)
+        bmp.recycle()
+        val bgr = Mat()
+        Imgproc.cvtColor(rgba, bgr, Imgproc.COLOR_RGBA2BGR)
+        rgba.release()
+        return bgr
+    }
+
+    /**
+     * Stream pages one-by-one directly from a ContentResolver Uri (PDF or image)
+     * with bounded RAM (~40 MB) even for 500 MB+ multi-hundred-page PDFs.
+     * The Mat passed to [onPage] is released immediately after [onPage] returns.
+     */
+    fun forEachPageFromUri(
+        uri: android.net.Uri,
+        filename: String,
+        mimeType: String? = null,
+        onPage: (pageIdx1: Int, totalPages: Int, label: String, bgr: Mat) -> Boolean
+    ) {
+        val lower = filename.lowercase()
+        val isPdf = lower.endsWith(".pdf") || mimeType?.lowercase()?.contains("pdf") == true
+        if (isPdf) {
+            var directPfd: ParcelFileDescriptor? = null
+            var directRenderer: PdfRenderer? = null
+            try {
+                directPfd = context.contentResolver.openFileDescriptor(uri, "r")
+                if (directPfd != null) {
+                    directRenderer = PdfRenderer(directPfd)
+                }
+            } catch (_: Exception) {
+                try { directRenderer?.close() } catch (_: Exception) {}
+                directRenderer = null
+                try { directPfd?.close() } catch (_: Exception) {}
+                directPfd = null
+            }
+
+            if (directRenderer != null && directPfd != null) {
+                try {
+                    renderPdfRenderer(directRenderer, filename, onPage)
+                } finally {
+                    try { directRenderer.close() } catch (_: Exception) {}
+                    try { directPfd.close() } catch (_: Exception) {}
+                }
+                return
+            }
+
+            // Non-seekable SAF pipe (e.g. cloud Drive provider) -> stream copy to cache in 64KB chunks
+            val tmp = File.createTempFile("opia_stream_", ".pdf", context.cacheDir)
+            try {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(tmp).use { output ->
+                        val buf = ByteArray(65536)
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read <= 0) break
+                            output.write(buf, 0, read)
+                        }
+                    }
+                } ?: throw IllegalArgumentException("PDF okunamadı: $filename")
+                ParcelFileDescriptor.open(tmp, ParcelFileDescriptor.MODE_READ_ONLY).use { tmpPfd ->
+                    PdfRenderer(tmpPfd).use { renderer ->
+                        renderPdfRenderer(renderer, filename, onPage)
+                    }
+                }
+            } finally {
+                tmp.delete()
+            }
+            return
+        }
+
+        val bgr = decodeImageFromUri(uri, filename)
+        try {
+            onPage(1, 1, filename, bgr)
+        } finally {
+            bgr.release()
+        }
+    }
+
+    fun forEachPageFromBytes(
+        filename: String,
+        data: ByteArray,
+        onPage: (pageIdx1: Int, totalPages: Int, label: String, bgr: Mat) -> Boolean
+    ) {
         val lower = filename.lowercase()
         if (lower.endsWith(".pdf")) {
             val tmp = File.createTempFile("opia_pdf_", ".pdf", context.cacheDir)
             try {
                 FileOutputStream(tmp).use { it.write(data) }
-                val pfd = ParcelFileDescriptor.open(tmp, ParcelFileDescriptor.MODE_READ_ONLY)
-                val pages = mutableListOf<Pair<String, Mat>>()
-                PdfRenderer(pfd).use { renderer ->
-                    val count = renderer.pageCount
-                    for (i in 0 until count) {
-                        renderer.openPage(i).use { page ->
-                            val targetW = 1654
-                            val scale = targetW.toFloat() / page.width.coerceAtLeast(1)
-                            val targetH = (page.height * scale).roundToInt().coerceAtLeast(100)
-                            val bmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
-                            bmp.eraseColor(Color.WHITE)
-                            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                            val rgba = Mat()
-                            Utils.bitmapToMat(bmp, rgba)
-                            bmp.recycle()
-                            val bgr = Mat()
-                            Imgproc.cvtColor(rgba, bgr, Imgproc.COLOR_RGBA2BGR)
-                            rgba.release()
-                            val label = if (count > 1) "$filename (Sayfa ${i + 1}/$count)" else filename
-                            pages.add(label to bgr)
-                        }
-                    }
+                ParcelFileDescriptor.open(tmp, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                    renderPdfFromPfd(pfd, filename, onPage)
                 }
-                pfd.close()
-                return pages
             } finally {
                 tmp.delete()
             }
+            return
         }
 
         // Image with EXIF orientation support + memory-safe decode
@@ -267,7 +418,27 @@ class OmrEngine(private val context: Context) {
         val bgr = Mat()
         Imgproc.cvtColor(rgba, bgr, Imgproc.COLOR_RGBA2BGR)
         rgba.release()
-        return listOf(filename to bgr)
+        try {
+            onPage(1, 1, filename, bgr)
+        } finally {
+            bgr.release()
+        }
+    }
+
+    fun loadPagesFromBytes(filename: String, data: ByteArray): List<Pair<String, Mat>> {
+        val pages = mutableListOf<Pair<String, Mat>>()
+        forEachPageFromBytes(filename, data) { _, _, label, bgr ->
+            pages.add(label to bgr.clone())
+            true
+        }
+        return pages
+    }
+
+    fun cleanupScanFiles(scanId: String, deleteWarped: Boolean = false) {
+        try { File(scansDir, "${scanId}_orig.jpg").delete() } catch (_: Exception) {}
+        if (deleteWarped) {
+            try { File(scansDir, "${scanId}_warped.jpg").delete() } catch (_: Exception) {}
+        }
     }
 
     fun loadAssetImageBgr(assetPath: String): Mat {
@@ -1350,9 +1521,13 @@ class OmrEngine(private val context: Context) {
         val origFile = File(scansDir, "${scanId}_orig.jpg")
         val warpedFile = File(scansDir, "${scanId}_warped.jpg")
         if (!origFile.exists()) {
-            Imgcodecs.imwrite(origFile.absolutePath, imgBgr, MatOfInt(Imgcodecs.IMWRITE_JPEG_QUALITY, 92))
+            val qOrig = MatOfInt(Imgcodecs.IMWRITE_JPEG_QUALITY, 90)
+            Imgcodecs.imwrite(origFile.absolutePath, imgBgr, qOrig)
+            qOrig.release()
         }
-        Imgcodecs.imwrite(warpedFile.absolutePath, warped, MatOfInt(Imgcodecs.IMWRITE_JPEG_QUALITY, 88))
+        val qWarp = MatOfInt(Imgcodecs.IMWRITE_JPEG_QUALITY, 86)
+        Imgcodecs.imwrite(warpedFile.absolutePath, warped, qWarp)
+        qWarp.release()
         warped.release()
 
         var nOk = 0; var nLow = 0; var nConf = 0; var nEmpty = 0
