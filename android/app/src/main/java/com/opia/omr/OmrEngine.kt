@@ -208,7 +208,7 @@ class OmrEngine(private val context: Context) {
                             val targetH = (page.height * scale).roundToInt().coerceAtLeast(100)
                             val bmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
                             bmp.eraseColor(Color.WHITE)
-                            page.render(bmp, null, null, PdfRenderer.RENDER_MODE_FOR_DISPLAY)
+                            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                             val rgba = Mat()
                             Utils.bitmapToMat(bmp, rgba)
                             bmp.recycle()
