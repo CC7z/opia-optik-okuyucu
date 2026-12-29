@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from backend.quality import DECLINED_CONSENT, analyze_response_quality, is_consent_declined
 from backend.schema import (
     ALL_QUESTION_IDS,
     compute_pedagogic_mean,
@@ -83,12 +84,15 @@ def init_db(db_path: Optional[Path] = None) -> None:
             );
             """
         )
+        # Automatically remove any declined-consent rows ('Hayır, katılmak istemiyorum.')
+        conn.execute("DELETE FROM responses WHERE consent = ?", (DECLINED_CONSENT,))
         conn.commit()
     finally:
         conn.close()
 
 
 def _row_to_dict(row: sqlite3.Row) -> Dict[str, Any]:
+    answers = json.loads(row["answers_json"])
     return {
         "id": row["id"],
         "source": row["source"],
@@ -98,11 +102,12 @@ def _row_to_dict(row: sqlite3.Row) -> Dict[str, Any]:
         "row_hash": row["row_hash"],
         "scan_id": row["scan_id"],
         "warped_image": row["warped_image"],
-        "answers": json.loads(row["answers_json"]),
+        "answers": answers,
         "meta": json.loads(row["meta_json"]) if row["meta_json"] else {},
         "sus_score": row["sus_score"],
         "pedagogic_mean": row["pedagogic_mean"],
         "consent": row["consent"],
+        "quality": analyze_response_quality(answers),
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }
@@ -186,9 +191,11 @@ def create_response(
     warped_image: Optional[str] = None,
     meta: Optional[Dict[str, Any]] = None,
     db_path: Optional[Path] = None,
-) -> Dict[str, Any]:
+) -> Optional[Dict[str, Any]]:
     init_db(db_path)
     cleaned = sanitize_answers(answers)
+    if is_consent_declined(cleaned):
+        return None
     sus = compute_sus_score(cleaned)
     ped = compute_pedagogic_mean(cleaned)
     consent = cleaned.get("q1") or "Belirtilmedi"
@@ -239,6 +246,8 @@ def bulk_create_responses(items: List[Dict[str, Any]], db_path: Optional[Path] =
     try:
         for item in items:
             cleaned = sanitize_answers(item["answers"])
+            if is_consent_declined(cleaned):
+                continue
             sus = compute_sus_score(cleaned)
             ped = compute_pedagogic_mean(cleaned)
             consent = cleaned.get("q1") or "Belirtilmedi"
@@ -290,6 +299,7 @@ def _matches_filters(
     q3: str = "",
     q4: str = "",
     search: str = "",
+    quality: str = "all",
 ) -> bool:
     if source and source != "all":
         if source == "optik":
@@ -300,7 +310,17 @@ def _matches_filters(
 
     if consent == "approved_only" and rec["consent"] != "Evet, onaylıyorum.":
         return False
-    elif consent == "declined_only" and rec["consent"] != "Hayır, katılmak istemiyorum.":
+    elif consent == "declined_only" and rec["consent"] != DECLINED_CONSENT:
+        return False
+
+    q_flag = (rec.get("quality") or {}).get("flag", "clean")
+    if quality == "exclude_random" and q_flag == "random":
+        return False
+    elif quality == "clean_only" and q_flag != "clean":
+        return False
+    elif quality == "flagged_only" and q_flag == "clean":
+        return False
+    elif quality == "random_only" and q_flag != "random":
         return False
 
     ans = rec["answers"]
@@ -322,6 +342,7 @@ def _matches_filters(
                 str(ans.get("q3") or ""),
                 str(ans.get("q4") or ""),
                 " ".join(ans.get("q5") or []),
+                str((rec.get("quality") or {}).get("label") or ""),
             ]
         ).lower()
         if s_low not in hay:
@@ -337,6 +358,7 @@ def list_responses(
     q3: str = "",
     q4: str = "",
     search: str = "",
+    quality: str = "all",
     db_path: Optional[Path] = None,
 ) -> List[Dict[str, Any]]:
     init_db(db_path)
@@ -345,7 +367,11 @@ def list_responses(
         rows = conn.execute("SELECT * FROM responses ORDER BY created_at DESC").fetchall()
         items = [_row_to_dict(r) for r in rows]
         return [
-            r for r in items if _matches_filters(r, source=source, consent=consent, q2=q2, q3=q3, q4=q4, search=search)
+            r
+            for r in items
+            if _matches_filters(
+                r, source=source, consent=consent, q2=q2, q3=q3, q4=q4, search=search, quality=quality
+            )
         ]
     finally:
         conn.close()
@@ -374,6 +400,10 @@ def update_response(
         if not row:
             return None
         cleaned = sanitize_answers(answers)
+        if is_consent_declined(cleaned):
+            conn.execute("DELETE FROM responses WHERE id = ?", (response_id,))
+            conn.commit()
+            return {"id": response_id, "deleted": True, "reason": "consent_declined"}
         sus = compute_sus_score(cleaned)
         ped = compute_pedagogic_mean(cleaned)
         consent = cleaned.get("q1") or "Belirtilmedi"

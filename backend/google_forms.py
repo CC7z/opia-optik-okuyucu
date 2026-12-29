@@ -21,6 +21,7 @@ from backend.db import (
     get_pending_import,
     save_pending_import,
 )
+from backend.quality import is_consent_declined
 from backend.schema import ALL_QUESTION_IDS, QUESTION_MAP, QUESTIONS, tr_fold
 
 _LIKERT_PHRASES = [
@@ -348,7 +349,11 @@ def preview_google_forms(filename: str, data: bytes) -> Dict[str, Any]:
     existing = get_existing_hashes()
     dup_count = 0
     valid_count = 0
+    declined_count = 0
     for ext_ts, ans in parsed:
+        if is_consent_declined(ans):
+            declined_count += 1
+            continue
         r_hash = compute_row_hash(ans, ext_ts)
         if r_hash in existing:
             dup_count += 1
@@ -369,7 +374,12 @@ def preview_google_forms(filename: str, data: bytes) -> Dict[str, Any]:
     )
 
     preview_rows = [
-        {"external_timestamp": ts, "answers": ans, "is_duplicate": compute_row_hash(ans, ts) in existing}
+        {
+            "external_timestamp": ts,
+            "answers": ans,
+            "is_duplicate": compute_row_hash(ans, ts) in existing,
+            "is_declined": is_consent_declined(ans),
+        }
         for ts, ans in parsed[:5]
     ]
 
@@ -379,6 +389,7 @@ def preview_google_forms(filename: str, data: bytes) -> Dict[str, Any]:
         "total_rows": len(body),
         "valid_rows": valid_count,
         "duplicate_count": dup_count,
+        "declined_count": declined_count,
         "columns": col_details,
         "column_mapping": mapping,
         "mapped_question_count": len(mapped_questions),
@@ -402,10 +413,14 @@ def commit_google_forms(
     to_insert: List[Dict[str, Any]] = []
     skipped_dup = 0
     skipped_empty = 0
+    skipped_declined = 0
 
     for ext_ts, ans in parsed:
         if not any(v not in (None, [], "") for v in ans.values()):
             skipped_empty += 1
+            continue
+        if is_consent_declined(ans):
+            skipped_declined += 1
             continue
         r_hash = compute_row_hash(ans, ext_ts)
         if skip_duplicates and r_hash in existing:
@@ -430,6 +445,7 @@ def commit_google_forms(
         "inserted_count": len(inserted),
         "skipped_duplicates": skipped_dup,
         "skipped_empty": skipped_empty,
+        "skipped_declined": skipped_declined,
         "total_processed": len(parsed),
     }
 

@@ -495,7 +495,12 @@ class GoogleFormsImporter(private val db: SurveyDb) {
         val existing = db.getExistingHashes()
         var dupCount = 0
         var validCount = 0
+        var declinedCount = 0
         for ((ts, ans) in parsed) {
+            if (QualityAnalyzer.isConsentDeclined(ans)) {
+                declinedCount++
+                continue
+            }
             if (db.computeRowHash(ans, ts) in existing) dupCount++
             if (hasAnyAnswer(ans)) validCount++
         }
@@ -521,6 +526,7 @@ class GoogleFormsImporter(private val db: SurveyDb) {
                     .put("external_timestamp", ts)
                     .put("answers", ans)
                     .put("is_duplicate", db.computeRowHash(ans, ts) in existing)
+                    .put("is_declined", QualityAnalyzer.isConsentDeclined(ans))
             )
         }
 
@@ -533,6 +539,7 @@ class GoogleFormsImporter(private val db: SurveyDb) {
             .put("total_rows", body.size)
             .put("valid_rows", validCount)
             .put("duplicate_count", dupCount)
+            .put("declined_count", declinedCount)
             .put("columns", colsArr)
             .put("column_mapping", mapObj)
             .put("mapped_question_count", mappedQs.size)
@@ -567,9 +574,11 @@ class GoogleFormsImporter(private val db: SurveyDb) {
         val toInsert = mutableListOf<JSONObject>()
         var skippedDup = 0
         var skippedEmpty = 0
+        var skippedDeclined = 0
 
         for ((ts, ans) in parsed) {
             if (!hasAnyAnswer(ans)) { skippedEmpty++; continue }
+            if (QualityAnalyzer.isConsentDeclined(ans)) { skippedDeclined++; continue }
             val rHash = db.computeRowHash(ans, ts)
             if (skipDuplicates && rHash in existing) { skippedDup++; continue }
             existing.add(rHash)
@@ -590,6 +599,7 @@ class GoogleFormsImporter(private val db: SurveyDb) {
             .put("inserted_count", inserted.size)
             .put("skipped_duplicates", skippedDup)
             .put("skipped_empty", skippedEmpty)
+            .put("skipped_declined", skippedDeclined)
             .put("total_processed", parsed.size)
     }
 

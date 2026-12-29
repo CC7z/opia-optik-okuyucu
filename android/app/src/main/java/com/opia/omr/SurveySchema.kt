@@ -37,7 +37,7 @@ data class SusMeta(
 object SurveySchema {
     const val SURVEY_TITLE = "Opia TÜBİTAK 2204-A Öğrenci Anketi"
     const val SURVEY_SUBTITLE = "İnteraktif ders anlatımı ve sanal deneyler"
-    const val DEFAULT_THRESHOLD = 0.16
+    const val DEFAULT_THRESHOLD = 0.12
 
     val LIKERT_LABELS = linkedMapOf(
         1 to "Kesinlikle Katılmıyorum",
@@ -275,6 +275,8 @@ object SurveySchema {
             .put("likert_labels", labelsObj)
             .put("dimensions", dimsArr)
             .put("questions", qsArr)
+            .put("reverse_items", JSONArray(QualityAnalyzer.REVERSE_ITEM_IDS))
+            .put("positive_sus_items", JSONArray(QualityAnalyzer.POSITIVE_SUS_IDS))
             .put("total_questions", QUESTIONS.size)
             .put("total_checkboxes", totalBoxes)
             .put("canonical_w", canonicalW)

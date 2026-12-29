@@ -71,11 +71,12 @@ data class TemplateData(
 
 data class LocalizedBox(
     val tpl: CheckboxTpl,
-    val lx: Int,
-    val ly: Int,
+    var lx: Int,
+    var ly: Int,
     val lw: Int,
     val lh: Int,
-    val lcell: IntArray
+    val lcell: IntArray,
+    val snapped: Boolean = false
 )
 
 data class AlignResult(
@@ -468,7 +469,10 @@ class OmrEngine(private val context: Context) {
                 val mb = ByteArray(m1.rows())
                 m1.get(0, 0, mb)
                 val inl1 = pDst1.filterIndexed { i, _ -> mb[i].toInt() != 0 }
-                if (inl1.size >= 12 && isValidHomography(h1, w, h, cw, ch, inl1)) {
+                val b1SpanOk = inl1.size >= 12 &&
+                    (inl1.maxOf { it.x } - inl1.minOf { it.x }) >= cw * 0.25 &&
+                    (inl1.maxOf { it.y } - inl1.minOf { it.y }) >= 140.0
+                if (b1SpanOk && isValidHomography(h1, w, h, cw, ch, null)) {
                     val w1 = Mat()
                     Imgproc.warpPerspective(
                         imgBgr, w1, h1, Size(cw.toDouble(), ch.toDouble()),
@@ -758,23 +762,42 @@ class OmrEngine(private val context: Context) {
         val p95 = if (inkSample.size > 30) {
             max(65.0, percentile(inkSample.toFloatArray(), 95.0).toDouble())
         } else 120.0
-        val darkThr = max(28.0, 0.24 * p95)
+        val darkThr = max(22.0, 0.19 * p95)
         return Triple(ink, p95, darkThr)
     }
 
     private fun gaussianSmooth1D(src: FloatArray, radius: Int = 2): FloatArray {
         val n = src.size
         val out = FloatArray(n)
-        // Simple 5-tap Gaussian [1, 4, 6, 4, 1] / 16
         for (i in 0 until n) {
             var s = 0f; var w = 0f
             for (d in -radius..radius) {
                 val idx = (i + d).coerceIn(0, n - 1)
-                val wt = when (abs(d)) { 0 -> 6f; 1 -> 4f; else -> 1f }
+                val wt = when (abs(d)) { 0 -> 6f; 1 -> 4f; 2 -> 1f; else -> 0.5f }
                 s += src[idx] * wt
                 w += wt
             }
             out[i] = s / w
+        }
+        return out
+    }
+
+    private fun verticalHighpassInk(ink: FloatArray, cw: Int, ch: Int): FloatArray {
+        // Subtract 13-px vertical box/gaussian average so tall grey section headers (A,B,C,D) vanish
+        // while crisp thin 1-3px horizontal rules stay sharp!
+        val out = FloatArray(cw * ch)
+        val rad = 6
+        val colPrefix = FloatArray(ch + 1)
+        for (x in 0 until cw) {
+            colPrefix[0] = 0f
+            for (y in 0 until ch) colPrefix[y + 1] = colPrefix[y] + ink[y * cw + x]
+            for (y in 0 until ch) {
+                val y0 = max(0, y - rad)
+                val y1 = min(ch, y + rad + 1)
+                val avg = (colPrefix[y1] - colPrefix[y0]) / (y1 - y0)
+                val diff = ink[y * cw + x] - avg
+                out[y * cw + x] = if (diff > 0f) diff.coerceAtMost(255f) else 0f
+            }
         }
         return out
     }
@@ -811,190 +834,342 @@ class OmrEngine(private val context: Context) {
         return out
     }
 
-    private fun locateLikertGrid(ink: FloatArray, tbl: TableTpl, cw: Int, ch: Int): Pair<IntArray, Array<IntArray>> {
+    private data class LikertGridResult(
+        val svTop: IntArray,
+        val svBot: IntArray,
+        val yTopAnchor: Int,
+        val yBotAnchor: Int,
+        val colRows: Array<IntArray>
+    )
+
+    private fun locateLikertGrid(ink: FloatArray, inkHp: FloatArray, tbl: TableTpl, cw: Int, ch: Int): LikertGridResult {
         val ho = tbl.hLines
         val vo = tbl.vLines
         val y0 = max(0, ho.first() - 35)
         val y1 = min(ch, ho.last() + 40)
+        val yMid = (y0 + y1) / 2
         val bandH = y1 - y0
+        val splitR = max(1, yMid - y0)
 
-        // 1) Vertical morphological opening (1, 22)
+        // 1) 3x1 horizontal dilation + 55px vertical opening erases 14px checkboxes while keeping tilted dividers solid
         val bin = Mat(bandH, cw, CvType.CV_8UC1)
         val binBytes = ByteArray(bandH * cw)
         for (y in 0 until bandH) {
             val srcOff = (y0 + y) * cw
             val dstOff = y * cw
             for (x in 0 until cw) {
-                if (ink[srcOff + x] > 24f) binBytes[dstOff + x] = (-1).toByte()
+                if (ink[srcOff + x] > 22f) binBytes[dstOff + x] = (-1).toByte()
             }
         }
         bin.put(0, 0, binBytes)
+        val binTol = Mat()
+        val hk = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(3.0, 1.0))
+        Imgproc.dilate(bin, binTol, hk)
+        hk.release()
+        val vlRaw = Mat()
+        val vk = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(1.0, 55.0))
+        Imgproc.morphologyEx(binTol, vlRaw, Imgproc.MORPH_OPEN, vk)
+        binTol.release(); vk.release()
         val vl = Mat()
-        val vk = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(1.0, 22.0))
-        Imgproc.morphologyEx(bin, vl, Imgproc.MORPH_OPEN, vk)
-        bin.release(); vk.release()
+        Core.bitwise_and(vlRaw, bin, vl)
+        vlRaw.release(); bin.release()
 
         val vlBytes = ByteArray(bandH * cw)
         vl.get(0, 0, vlBytes)
         vl.release()
-        val vp = FloatArray(cw)
+
+        val vpAll = FloatArray(cw)
+        val vpTop = FloatArray(cw)
+        val vpBot = FloatArray(cw)
         for (y in 0 until bandH) {
             val off = y * cw
+            val isTop = y < splitR
             for (x in 0 until cw) {
-                if ((vlBytes[off + x].toInt() and 0xFF) > 0) vp[x] += 1f
+                if ((vlBytes[off + x].toInt() and 0xFF) > 0) {
+                    vpAll[x] += 1f
+                    if (isTop) vpTop[x] += 1f else vpBot[x] += 1f
+                }
             }
         }
-        val vpSm = gaussianSmooth1D(vp)
+        val vpSm = gaussianSmooth1D(vpAll, 3)
+        val vpTopSm = gaussianSmooth1D(vpTop, 2)
+        val vpBotSm = gaussianSmooth1D(vpBot, 2)
 
         val vRel = vo.map { it - vo[0] }
+        val bandHF = max(1, bandH).toDouble()
         var bestSc = -1e9
         var bestCols = vo.copyOf()
-        for (dx in -22..24) {
-            for (sc in doubleArrayOf(0.97, 0.985, 1.0, 1.015, 1.03, 1.045)) {
+        val scalesV = doubleArrayOf(0.955, 0.97, 0.985, 1.0, 1.015, 1.03, 1.045)
+        for (dx in -26..37) {
+            for (sc in scalesV) {
                 val xs = IntArray(vo.size) { (vo[0] + dx + vRel[it] * sc).roundToInt() }
-                if (xs[0] < 1010 || xs.last() >= cw - 5) continue
+                if (xs[0] < 985 || xs.last() >= cw - 12) continue
+                val step = (xs.last() - xs[0]) / 5.0
                 var s = 0.0
-                for (x in xs) s += vpSm[x]
+                var missing = 0
+                for (x in xs) {
+                    val v = vpSm[x].toDouble()
+                    s += v
+                    if (v < bandHF * 0.14) missing++
+                }
+                s -= missing * bandHF * 0.55
+                val rLo = min(cw - 25, xs.last() + (step * 0.72).roundToInt())
+                val rHi = min(cw - 25, xs.last() + (step * 1.28).roundToInt())
+                if (rHi > rLo) {
+                    var mx = 0f
+                    for (x in rLo until rHi) if (vpSm[x] > mx) mx = vpSm[x]
+                    s -= 1.30 * mx
+                }
+                val lLo = max(960, xs[0] - (step * 1.28).roundToInt())
+                val lHi = max(960, xs[0] - (step * 0.72).roundToInt())
+                if (lHi > lLo) {
+                    var mx = 0f
+                    for (x in lLo until lHi) if (vpSm[x] > mx) mx = vpSm[x]
+                    s -= 1.45 * mx
+                }
+                s -= 0.35 * abs(dx)
                 if (s > bestSc) {
                     bestSc = s
                     bestCols = xs
                 }
             }
         }
-        val sv = IntArray(bestCols.size)
+
+        val halfHF = max(1, splitR).toFloat()
+        val svTopRaw = IntArray(bestCols.size)
+        val svBotRaw = IntArray(bestCols.size)
+        val tilts = mutableListOf<Double>()
         for (i in bestCols.indices) {
-            val (sx, v) = snapLine1D(vp, bestCols[i], 5)
-            sv[i] = if (v > bandH * 0.12f) sx else bestCols[i]
+            val (xt0, vt) = snapLine1D(vpTopSm, bestCols[i], 12)
+            val (xb0, vb) = snapLine1D(vpBotSm, bestCols[i], 12)
+            val xt = if (vt > halfHF * 0.14f) xt0 else bestCols[i]
+            val xb = if (vb > halfHF * 0.14f) xb0 else bestCols[i]
+            svTopRaw[i] = xt
+            svBotRaw[i] = xb
+            if (vt > halfHF * 0.18f && vb > halfHF * 0.18f) tilts.add((xb - xt).toDouble())
+        }
+        val medTilt = if (tilts.isNotEmpty()) {
+            val st = tilts.sorted()
+            val mid = st.size / 2
+            val m = if (st.size % 2 == 1) st[mid] else 0.5 * (st[mid - 1] + st[mid])
+            m.coerceIn(-22.0, 22.0)
+        } else 0.0
+
+        val svTop = IntArray(bestCols.size)
+        val svBot = IntArray(bestCols.size)
+        for (i in bestCols.indices) {
+            val midX = 0.5 * (svTopRaw[i] + svBotRaw[i])
+            svTop[i] = (midX - 0.5 * medTilt).roundToInt()
+            svBot[i] = (midX + 0.5 * medTilt).roundToInt()
+        }
+        val yTopAnchor = (0.5 * (y0 + yMid)).roundToInt()
+        val yBotAnchor = (0.5 * (yMid + y1)).roundToInt()
+
+        // 2) Joint 2D planar horizontal row comb fit across all 5 columns using vertical high-pass ink
+        val hRel = ho.map { it - ho[0] }
+        val colHps = Array(5) { FloatArray(ch) }
+        val colHpsSm = Array(5) { FloatArray(ch) }
+        for (c in 0 until 5) {
+            val mx0 = (0.5 * (svTop[c] + svBot[c])).roundToInt()
+            val mx1 = (0.5 * (svTop[c + 1] + svBot[c + 1])).roundToInt()
+            val cx0 = max(0, mx0 + 4); val cx1 = min(cw, mx1 - 4)
+            if (cx1 > cx0) {
+                val hp = rowPercentile(inkHp, cw, ch, cx0, cx1, 30.0)
+                colHps[c] = hp
+                colHpsSm[c] = gaussianSmooth1D(hp, 2)
+            }
         }
 
-        // 2) Per-column horizontal comb matching (30th percentile rejects checkboxes/marks)
-        val hRel = ho.map { it - ho[0] }
-        val colHps = Array(5) { FloatArray(0) }
-        val colHpsSm = Array(5) { FloatArray(0) }
-        val colDys = IntArray(5)
-        val colBestYs = Array(5) { ho.copyOf() }
+        var bestHs = -1e9
+        var bDy = 0; var bSc = 1.0; var bSl = 0.0
+        val coarseSc = doubleArrayOf(0.96, 0.98, 1.0, 1.02, 1.04)
+        val coarseSl = doubleArrayOf(-4.0, -2.0, 0.0, 2.0, 4.0)
+        val ysBase = DoubleArray(hRel.size)
 
-        fun fitColComb(c: Int, dyLo: Int, dyHi: Int): Pair<Int, IntArray> {
-            val hpSm = colHpsSm[c]
-            var bestHs = -1e9
-            var bestDy = 0
-            var bestYs = ho.copyOf()
-            for (dy in dyLo..dyHi) {
-                for (sc in doubleArrayOf(0.975, 0.99, 1.0, 1.01, 1.025)) {
-                    val ys = IntArray(ho.size) { (ho[0] + dy + hRel[it] * sc).roundToInt() }
-                    if (ys[0] < 10 || ys.last() >= ch - 10) continue
-                    var s = 0.0
-                    for (y in ys) s += hpSm[y]
-                    if (s > bestHs) {
-                        bestHs = s
-                        bestDy = dy
-                        bestYs = ys
-                    }
+        fun evalPlane(dy: Int, sc: Double, slope: Double): Double {
+            for (k in hRel.indices) ysBase[k] = ho[0] + dy + hRel[k] * sc
+            if (ysBase[0] < 10.0 || ysBase.last() >= ch - 10.0) return -1e9
+            var tot = 0.0
+            for (c in 0 until 5) {
+                val off = slope * (c - 2)
+                val hps = colHpsSm[c]
+                for (yb in ysBase) {
+                    val yi = (yb + off).roundToInt()
+                    if (yi < 5 || yi >= ch - 5) return -1e9
+                    tot += hps[yi]
                 }
             }
-            return bestDy to bestYs
+            return tot
         }
 
-        for (c in 0 until 5) {
-            val cx0 = max(0, sv[c] + 3)
-            val cx1 = min(cw, sv[c + 1] - 3)
-            if (cx1 <= cx0) continue
-            val hp = rowPercentile(ink, cw, ch, cx0, cx1, 30.0)
-            colHps[c] = hp
-            colHpsSm[c] = gaussianSmooth1D(hp)
-            val (dyC, ysC) = fitColComb(c, -28, 32)
-            colDys[c] = dyC
-            colBestYs[c] = ysC
+        for (dy in -32..34 step 2) {
+            for (sc in coarseSc) {
+                for (sl in coarseSl) {
+                    val s = evalPlane(dy, sc, sl)
+                    if (s > bestHs) { bestHs = s; bDy = dy; bSc = sc; bSl = sl }
+                }
+            }
+        }
+        val fineDsc = doubleArrayOf(-0.01, -0.005, 0.0, 0.005, 0.01)
+        val fineDsl = doubleArrayOf(-1.5, -1.0, -0.5, 0.0, 0.5, 1.0, 1.5)
+        val baseDy = bDy; val baseSc = bSc; val baseSl = bSl
+        for (dy in (baseDy - 3)..(baseDy + 3)) {
+            for (dsc in fineDsc) {
+                for (dsl in fineDsl) {
+                    val sc = baseSc + dsc; val sl = baseSl + dsl
+                    val s = evalPlane(dy, sc, sl)
+                    if (s > bestHs) { bestHs = s; bDy = dy; bSc = sc; bSl = sl }
+                }
+            }
         }
 
-        val sortedDys = colDys.sorted()
-        val medDy = sortedDys[2]
         val colRows = Array(5) { IntArray(ho.size) }
         for (c in 0 until 5) {
-            if (colHpsSm[c].isNotEmpty() && abs(colDys[c] - medDy) > 10) {
-                colBestYs[c] = fitColComb(c, max(-28, medDy - 10), min(32, medDy + 10)).second
-            }
             val hp = colHps[c]
-            val ys = colBestYs[c]
-            for (i in ys.indices) {
-                if (hp.isNotEmpty()) {
-                    val (sy, v) = snapLine1D(hp, ys[i], 4)
-                    colRows[c][i] = if (v > 18f) sy else ys[i]
-                } else {
-                    colRows[c][i] = ys[i]
-                }
+            val off = bSl * (c - 2)
+            for (i in hRel.indices) {
+                val yPred = (ho[0] + bDy + hRel[i] * bSc + off).roundToInt()
+                val (sy, v) = snapLine1D(hp, yPred, 3)
+                colRows[c][i] = if (v > 10f) sy else yPred
             }
         }
-        return sv to colRows
+        return LikertGridResult(svTop, svBot, yTopAnchor, yBotAnchor, colRows)
     }
 
-    private fun microSnapBox(gray: Mat, x: Int, y: Int, bw: Int, bh: Int, maxShift: Int, minCorr: Double): Pair<Int, Int> {
+    private fun interpColX(g: LikertGridResult, ci: Int, yVal: Double): Pair<Int, Int> {
+        val denom = max(1.0, (g.yBotAnchor - g.yTopAnchor).toDouble())
+        val t = (yVal - g.yTopAnchor) / denom
+        val x0 = (g.svTop[ci] + t * (g.svBot[ci] - g.svTop[ci])).roundToInt()
+        val x1 = (g.svTop[ci + 1] + t * (g.svBot[ci + 1] - g.svTop[ci + 1])).roundToInt()
+        return x0 to x1
+    }
+
+    private fun microSnapBox(
+        gray: Mat,
+        x: Int,
+        y: Int,
+        bw: Int,
+        bh: Int,
+        maxShift: Int,
+        minCorr: Double,
+        cellBounds: IntArray? = null
+    ): Triple<Int, Int, Boolean> {
         val tpl = getHollowTpl14()
         val tw = tpl.cols(); val th = tpl.rows()
         val expTlX = (x + bw * 0.5 - tw * 0.5).roundToInt()
         val expTlY = (y + bh * 0.5 - th * 0.5).roundToInt()
-        val rx0 = max(0, expTlX - maxShift)
-        val ry0 = max(0, expTlY - maxShift)
-        val rx1 = min(gray.cols(), expTlX + tw + maxShift)
-        val ry1 = min(gray.rows(), expTlY + th + maxShift)
-        if (rx1 - rx0 < tw || ry1 - ry0 < th) return x to y
+        var rx0 = max(0, expTlX - maxShift)
+        var ry0 = max(0, expTlY - maxShift)
+        var rx1 = min(gray.cols(), expTlX + tw + maxShift)
+        var ry1 = min(gray.rows(), expTlY + th + maxShift)
+        if (cellBounds != null && cellBounds.size == 4) {
+            rx0 = max(rx0, cellBounds[0] + 2)
+            ry0 = max(ry0, cellBounds[1] + 2)
+            rx1 = min(rx1, cellBounds[2] - 2)
+            ry1 = min(ry1, cellBounds[3] - 2)
+        }
+        if (rx1 - rx0 < tw || ry1 - ry0 < th) return Triple(x, y, false)
         val roi = gray.submat(Rect(rx0, ry0, rx1 - rx0, ry1 - ry0))
         val res = Mat()
         Imgproc.matchTemplate(roi, tpl, res, Imgproc.TM_CCOEFF_NORMED)
         val mm = Core.minMaxLoc(res)
         roi.release(); res.release()
-        if (mm.maxVal < minCorr) return x to y
+        if (mm.maxVal < minCorr) return Triple(x, y, false)
         val nx = (rx0 + mm.maxLoc.x + tw * 0.5 - bw * 0.5).roundToInt()
         val ny = (ry0 + mm.maxLoc.y + th * 0.5 - bh * 0.5).roundToInt()
-        return if (abs(nx - x) <= maxShift && abs(ny - y) <= maxShift) nx to ny else x to y
+        return if (abs(nx - x) <= maxShift && abs(ny - y) <= maxShift) Triple(nx, ny, true) else Triple(x, y, false)
     }
 
     private fun localizeAllBoxes(gray: Mat, ink: FloatArray, tpl: TemplateData): List<LocalizedBox> {
         val cw = tpl.canonicalW; val ch = tpl.canonicalH
+        val inkHp = verticalHighpassInk(ink, cw, ch)
+
         val t1Ho = tpl.table1.hLines
-        val hp1 = rowPercentile(ink, cw, ch, 490, min(cw, 1280), 25.0)
+        val hp1 = rowPercentile(inkHp, cw, ch, 490, min(cw, 1280), 25.0)
         val t1Hs = IntArray(t1Ho.size) { i ->
             val (sy, v) = snapLine1D(hp1, t1Ho[i], 10)
-            if (v > 18f) sy else t1Ho[i]
+            if (v > 10f) sy else t1Ho[i]
         }
 
-        val (g2V, g2Rows) = locateLikertGrid(ink, tpl.table2, cw, ch)
-        val (g3V, g3Rows) = locateLikertGrid(ink, tpl.table3, cw, ch)
+        val g2 = locateLikertGrid(ink, inkHp, tpl.table2, cw, ch)
+        val g3 = locateLikertGrid(ink, inkHp, tpl.table3, cw, ch)
 
-        return tpl.checkboxes.map { b ->
+        val tableSnaps = Array(4) { mutableListOf<Pair<Int, Int>>() }
+        val unsnapped = Array(4) { mutableListOf<Int>() }
+        val out = ArrayList<LocalizedBox>(tpl.checkboxes.size)
+
+        for (b in tpl.checkboxes) {
             if (b.section == 1) {
                 val qn = b.questionId.drop(1).toInt() - 1
                 val dy = (0.5 * ((t1Hs[qn] - t1Ho[qn]) + (t1Hs[qn + 1] - t1Ho[qn + 1]))).roundToInt()
-                val (nx, ny) = microSnapBox(gray, b.x, b.y + dy, b.w, b.h, 5, 0.38)
-                LocalizedBox(b, nx, ny, b.w, b.h, intArrayOf(b.cellRect[0], t1Hs[qn], b.cellRect[2], t1Hs[qn + 1]))
+                val ex = b.x; val ey = b.y + dy
+                val cell = intArrayOf(b.cellRect[0], t1Hs[qn], b.cellRect[2], t1Hs[qn + 1])
+                val (nx, ny, sn) = microSnapBox(gray, ex, ey, b.w, b.h, 4, 0.48, cell)
+                if (sn) tableSnaps[1].add((nx - ex) to (ny - ey)) else unsnapped[1].add(out.size)
+                out.add(LocalizedBox(b, nx, ny, b.w, b.h, cell, sn))
             } else {
-                val (sv, colRows, tbl) = if (b.section == 2) Triple(g2V, g2Rows, tpl.table2) else Triple(g3V, g3Rows, tpl.table3)
+                val (g, tbl) = if (b.section == 2) g2 to tpl.table2 else g3 to tpl.table3
                 val qi = b.questionId.drop(1).toInt() - 1
                 val ri = tbl.itemRowIndices[qi]
                 val ci = b.optionIndex
-                val cx0 = sv[ci]; val cx1 = sv[ci + 1]
-                val ry0 = colRows[ci][ri]; val ry1 = colRows[ci][ri + 1]
+                val ry0 = g.colRows[ci][ri]; val ry1 = g.colRows[ci][ri + 1]
+                val ym = 0.5 * (ry0 + ry1)
+                val (cx0, cx1) = interpColX(g, ci, ym)
                 val ex = (0.5 * (cx0 + cx1) - 0.5 * b.w).roundToInt()
-                val ey = (0.5 * (ry0 + ry1) - 0.5 * b.h).roundToInt()
-                val (nx, ny) = microSnapBox(gray, ex, ey, b.w, b.h, 3, 0.45)
-                LocalizedBox(b, nx, ny, b.w, b.h, intArrayOf(cx0, ry0, cx1, ry1))
+                val ey = (ym - 0.5 * b.h).roundToInt()
+                val cell = intArrayOf(cx0, ry0, cx1, ry1)
+                val (nx, ny, sn) = microSnapBox(gray, ex, ey, b.w, b.h, 7, 0.45, cell)
+                if (sn) tableSnaps[b.section].add((nx - ex) to (ny - ey)) else unsnapped[b.section].add(out.size)
+                out.add(LocalizedBox(b, nx, ny, b.w, b.h, cell, sn))
             }
         }
+
+        for (sec in 1..3) {
+            val snaps = tableSnaps[sec]
+            if (snaps.size >= 5) {
+                val dxs = snaps.map { it.first }.sorted()
+                val dys = snaps.map { it.second }.sorted()
+                val medDx = dxs[dxs.size / 2]
+                val medDy = dys[dys.size / 2]
+                if (medDx != 0 || medDy != 0) {
+                    for (idx in unsnapped[sec]) {
+                        out[idx].lx += medDx
+                        out[idx].ly += medDy
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    private fun patchFill(ink: FloatArray, cw: Int, x0: Int, y0: Int, x1: Int, y1: Int, thr: Double, minPixels: Int): Double {
+        if (x1 <= x0 || y1 <= y0) return 0.0
+        val cnt = (x1 - x0) * (y1 - y0)
+        if (cnt < minPixels) return 0.0
+        var dark = 0
+        for (py in y0 until y1) {
+            val off = py * cw
+            for (px in x0 until x1) if (ink[off + px] > thr) dark++
+        }
+        return dark.toDouble() / cnt
     }
 
     private fun scoreBoxes(ink: FloatArray, localized: List<LocalizedBox>, cw: Int, ch: Int, p95: Double, darkThr: Double): JSONArray {
         val arr = JSONArray()
-        val win = 9; val half = 4
+        val win = 7; val half = 3
+        val normDenom = max(45.0, p95 * 0.85)
+
         for (lb in localized) {
             val b = lb.tpl
             val cx = (lb.lx + lb.lw * 0.5).roundToInt()
             val cy = (lb.ly + lb.lh * 0.5).roundToInt()
+            val sr = if (b.section == 1) 3 else if (lb.snapped) 1 else 2
 
             var bestInner = 999.0
             var bestFill = 0.0
             var bestMean = 0.0
-            for (dy in -3..3) {
-                for (dx in -3..3) {
+            for (dy in -sr..sr) {
+                for (dx in -sr..sr) {
                     val x0 = max(0, cx + dx - half)
                     val y0 = max(0, cy + dy - half)
                     val x1 = min(cw, x0 + win)
@@ -1012,8 +1187,8 @@ class OmrEngine(private val context: Context) {
                         }
                     }
                     val fill = dark.toDouble() / cnt
-                    val meanN = (sum / cnt) / p95
-                    val sc = 0.55 * fill + 0.45 * min(1.0, meanN * 1.30)
+                    val meanN = (sum / cnt) / normDenom
+                    val sc = 0.58 * fill + 0.42 * min(1.0, meanN * 1.35)
                     if (sc < bestInner) {
                         bestInner = sc
                         bestFill = fill
@@ -1025,30 +1200,39 @@ class OmrEngine(private val context: Context) {
             var outerScore = 0.0
 
             if (b.section in 2..3) {
-                val ox0 = max(0, lb.lcell[0] + 7)
-                val oy0 = max(0, lb.lcell[1] + 7)
-                val ox1 = min(cw, lb.lcell[2] - 7)
-                val oy1 = min(ch, lb.lcell[3] - 7)
-                val bx0 = lb.lx - 4; val by0 = lb.ly - 4
-                val bx1 = lb.lx + lb.lw + 4; val by1 = lb.ly + lb.lh + 4
-                var ringCnt = 0; var ringDark = 0
-                val oThr = darkThr * 1.35
-                for (py in oy0 until oy1) {
-                    val off = py * cw
-                    for (px in ox0 until ox1) {
-                        if (px in bx0 until bx1 && py in by0 until by1) continue
-                        ringCnt++
-                        if (ink[off + px] > oThr) ringDark++
-                    }
+                val ox0 = max(0, lb.lcell[0] + 6)
+                val oy0 = max(0, lb.lcell[1] + 6)
+                val ox1 = min(cw, lb.lcell[2] - 6)
+                val oy1 = min(ch, lb.lcell[3] - 6)
+                val bx0 = max(ox0, lb.lx - 3); val by0 = max(oy0, lb.ly - 3)
+                val bx1 = min(ox1, lb.lx + lb.lw + 3); val by1 = min(oy1, lb.ly + lb.lh + 3)
+                val ringThr = darkThr * 1.15
+
+                val topF = patchFill(ink, cw, ox0, oy0, ox1, by0, ringThr, 8)
+                val botF = patchFill(ink, cw, ox0, by1, ox1, oy1, ringThr, 8)
+                val leftF = patchFill(ink, cw, ox0, by0, bx0, by1, ringThr, 8)
+                val rightF = patchFill(ink, cw, bx1, by0, ox1, by1, ringThr, 8)
+                val sides = listOf(topF, botF, leftF, rightF)
+                val sidesHit = sides.count { it > 0.11 }
+
+                // 1) Circled checkbox detector
+                if (sidesHit >= 3 || (leftF > 0.12 && rightF > 0.12 && max(topF, botF) > 0.07)) {
+                    val top3 = sides.sortedDescending().take(3)
+                    outerScore = max(outerScore, min(1.0, 0.18 + 1.45 * (top3.sum() / 3.0)))
                 }
-                if (ringCnt > 20) {
-                    val oFill = ringDark.toDouble() / ringCnt
-                    if (oFill > 0.18) outerScore = min(1.0, oFill * 1.8)
+
+                // 2) Sloppy off-center checkmark/tick beside/above-right of box
+                val urY0 = max(oy0, lb.ly - 5); val urY1 = min(oy1, lb.ly + lb.lh - 1)
+                val urX0 = min(ox1, lb.lx + lb.lw + 2); val urX1 = min(ox1, lb.lx + lb.lw + 15)
+                val urFill = patchFill(ink, cw, urX0, urY0, urX1, urY1, ringThr, 12)
+                val botEdgeY0 = max(oy0, lb.lcell[3] - 8); val botEdgeY1 = max(oy0, lb.lcell[3] - 4)
+                val botEntry = patchFill(ink, cw, ox0, botEdgeY0, ox1, botEdgeY1, ringThr, 10)
+                if (urFill > 0.16 && (innerScore > 0.030 || (urFill > 0.24 && botEntry < 0.07))) {
+                    outerScore = max(outerScore, min(0.55, urFill * 0.72 + innerScore * 0.6))
                 }
             }
 
-            val combined = if (b.section in 2..3) max(innerScore, 0.72 * innerScore + 0.45 * outerScore) else innerScore
-            val finalSc = combined.coerceIn(0.0, 1.0)
+            val finalSc = max(innerScore, outerScore).coerceIn(0.0, 1.0)
             arr.put(
                 JSONObject()
                     .put("id", b.id)
@@ -1077,7 +1261,7 @@ class OmrEngine(private val context: Context) {
         }
         val answers = JSONObject()
         val statusMap = JSONObject()
-        val lowUpper = threshold + 0.10
+        val lowUpper = threshold + 0.08
 
         for (q in SurveySchema.QUESTIONS) {
             val qBoxes = (byQ[q.id] ?: mutableListOf()).sortedBy { it.getInt("option_index") }
@@ -1098,6 +1282,16 @@ class OmrEngine(private val context: Context) {
             } else {
                 when (marked.size) {
                     0 -> {
+                        val ranked = qBoxes.sortedByDescending { it.getDouble("score") }
+                        if (q.type == "likert" && ranked.size >= 2) {
+                            val r0 = ranked[0].getDouble("score")
+                            val r1 = ranked[1].getDouble("score")
+                            if (r0 >= max(0.045, threshold * 0.38) && r0 >= r1 * 3.5 && (r0 - r1) >= 0.032) {
+                                answers.put(q.id, ranked[0].get("option_value"))
+                                statusMap.put(q.id, JSONObject().put("status", "low_confidence").put("marked_count", 1).put("max_score", maxScR))
+                                continue
+                            }
+                        }
                         answers.put(q.id, JSONObject.NULL)
                         statusMap.put(q.id, JSONObject().put("status", "empty").put("marked_count", 0).put("max_score", maxScR))
                     }
@@ -1107,14 +1301,18 @@ class OmrEngine(private val context: Context) {
                         val chId = chosen.getString("id")
                         answers.put(q.id, chosen.get("option_value"))
                         val second = qBoxes.filter { it.getString("id") != chId }.maxOfOrNull { it.getDouble("score") } ?: 0.0
-                        val st = if (chSc < lowUpper || (second >= threshold * 0.78 && chSc - second < 0.08)) "low_confidence" else "ok"
+                        val st = if (chSc < lowUpper || (second >= threshold * 0.80 && chSc - second < 0.06)) "low_confidence" else "ok"
                         statusMap.put(q.id, JSONObject().put("status", st).put("marked_count", 1).put("max_score", maxScR))
                     }
                     else -> {
                         val top = marked.sortedByDescending { it.getDouble("score") }
                         answers.put(q.id, top[0].get("option_value"))
                         val s0 = top[0].getDouble("score"); val s1 = top[1].getDouble("score")
-                        val st = if (s0 >= 0.45 && s0 - s1 >= 0.28) "low_confidence" else "conflict"
+                        val st = when {
+                            s0 >= s1 * 2.1 && (s0 - s1) >= 0.14 -> "ok"
+                            s0 >= s1 * 1.50 && (s0 - s1) >= 0.08 -> "low_confidence"
+                            else -> "conflict"
+                        }
                         statusMap.put(q.id, JSONObject().put("status", st).put("marked_count", marked.size).put("max_score", maxScR))
                     }
                 }
@@ -1168,6 +1366,8 @@ class OmrEngine(private val context: Context) {
         }
         val sus = SurveySchema.computeSusScore(answers)
         val ped = SurveySchema.computePedagogicMean(answers)
+        val qualityInfo = QualityAnalyzer.analyze(answers)
+        val declined = QualityAnalyzer.isConsentDeclined(answers)
 
         return JSONObject()
             .put("scan_id", scanId)
@@ -1184,6 +1384,7 @@ class OmrEngine(private val context: Context) {
             .put("answers", answers)
             .put("question_status", qStatus)
             .put("boxes", scoredBoxes)
+            .put("quality", qualityInfo)
             .put(
                 "summary",
                 JSONObject()
@@ -1195,6 +1396,10 @@ class OmrEngine(private val context: Context) {
                     .put("needs_review", (nLow + nConf) > 0 || align.meta.optDouble("quality_pct", 0.0) < 40.0)
                     .put("sus_score", sus ?: JSONObject.NULL)
                     .put("pedagogic_mean", ped ?: JSONObject.NULL)
+                    .put("consent_declined", declined)
+                    .put("quality_flag", qualityInfo.optString("flag", "clean"))
+                    .put("quality_label", qualityInfo.optString("label", "Tutarlı"))
+                    .put("risk_score", qualityInfo.optInt("risk_score", 0))
             )
     }
 }

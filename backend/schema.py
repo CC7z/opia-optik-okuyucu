@@ -513,6 +513,8 @@ def get_schema_payload() -> Dict[str, Any]:
         "likert_labels": LIKERT_LABELS,
         "dimensions": DIMENSIONS,
         "questions": QUESTIONS,
+        "reverse_items": [q["id"] for q in QUESTIONS if q.get("polarity") == "negative"],
+        "positive_sus_items": [q["id"] for q in QUESTIONS if q["section"] == 3 and q.get("polarity") == "positive"],
         "total_questions": len(QUESTIONS),
         "total_checkboxes": total_boxes,
     }

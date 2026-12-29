@@ -36,6 +36,7 @@ from backend.omr.engine import (
     load_template,
     process_image_bgr,
 )
+from backend.quality import is_consent_declined
 from backend.schema import get_schema_payload
 from backend.stats import compute_stats
 
@@ -43,7 +44,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 ASSETS_DIR = BASE_DIR / "assets"
 FRONTEND_DIR = BASE_DIR / "frontend"
 
-app = FastAPI(title="Opia TÜBİTAK 2204-A Optik Okuyucu & İstatistik Platformu", version="1.0.0")
+app = FastAPI(title="Opia TÜBİTAK 2204-A Optik Okuyucu & İstatistik Platformu", version="1.1.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -203,7 +204,11 @@ def api_omr_commit(req: CommitScansRequest) -> Dict[str, Any]:
     if not req.items:
         raise HTTPException(status_code=400, detail="Kaydedilecek form bulunamadı.")
     to_insert = []
+    rejected_declined = 0
     for item in req.items:
+        if is_consent_declined(item.answers):
+            rejected_declined += 1
+            continue
         pending = get_pending_scan(item.scan_id) or {}
         warped_img = pending.get("warped_image_url") or f"/scans/{item.scan_id}_warped.jpg"
         meta = item.meta or {}
@@ -225,8 +230,12 @@ def api_omr_commit(req: CommitScansRequest) -> Dict[str, Any]:
                 "meta": meta,
             }
         )
-    inserted = bulk_create_responses(to_insert)
-    return {"inserted_count": len(inserted), "responses": inserted}
+    inserted = bulk_create_responses(to_insert) if to_insert else []
+    return {
+        "inserted_count": len(inserted),
+        "rejected_declined_count": rejected_declined,
+        "responses": inserted,
+    }
 
 
 # ---------- Google Forms Import Endpoints ----------
@@ -273,9 +282,10 @@ def api_stats(
     q2: str = Query(""),
     q3: str = Query(""),
     q4: str = Query(""),
+    quality: str = Query("exclude_random"),
 ) -> Dict[str, Any]:
-    items = list_responses(source=source, consent=consent, q2=q2, q3=q3, q4=q4)
-    return compute_stats(items)
+    all_items = list_responses(source=source, consent=consent, q2=q2, q3=q3, q4=q4, quality="all")
+    return compute_stats(all_items, quality_mode=quality)
 
 
 @app.get("/api/responses")
@@ -286,13 +296,25 @@ def api_list_responses(
     q3: str = Query(""),
     q4: str = Query(""),
     search: str = Query(""),
+    quality: str = Query("all"),
 ) -> Dict[str, Any]:
-    items = list_responses(source=source, consent=consent, q2=q2, q3=q3, q4=q4, search=search)
-    # Strip heavy per-box scores from list view to keep payload fast
+    items = list_responses(source=source, consent=consent, q2=q2, q3=q3, q4=q4, search=search, quality=quality)
     slim = []
     for r in items:
         slim.append({k: v for k, v in r.items() if k != "meta"})
     return {"total": len(slim), "items": slim}
+
+
+@app.post("/api/responses/delete-flagged")
+def api_delete_flagged(mode: str = Query("random")) -> Dict[str, Any]:
+    """Delete responses flagged as random (or all flagged: random + suspicious)."""
+    all_items = list_responses(quality="all")
+    if mode == "all_flagged":
+        ids = [r["id"] for r in all_items if (r.get("quality") or {}).get("flag") in ("random", "suspicious")]
+    else:
+        ids = [r["id"] for r in all_items if (r.get("quality") or {}).get("flag") == "random"]
+    deleted = bulk_delete_responses(ids)
+    return {"deleted_count": deleted, "mode": mode}
 
 
 @app.get("/api/responses/{response_id}")
@@ -334,9 +356,10 @@ def api_export_xlsx(
     q2: str = Query(""),
     q3: str = Query(""),
     q4: str = Query(""),
+    quality: str = Query("exclude_random"),
 ) -> Response:
-    items = list_responses(source=source, consent=consent, q2=q2, q3=q3, q4=q4)
-    data = export_xlsx_bytes(items)
+    items = list_responses(source=source, consent=consent, q2=q2, q3=q3, q4=q4, quality="all")
+    data = export_xlsx_bytes(items, quality_mode=quality)
     return Response(
         content=data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -351,8 +374,9 @@ def api_export_csv(
     q2: str = Query(""),
     q3: str = Query(""),
     q4: str = Query(""),
+    quality: str = Query("exclude_random"),
 ) -> Response:
-    items = list_responses(source=source, consent=consent, q2=q2, q3=q3, q4=q4)
+    items = list_responses(source=source, consent=consent, q2=q2, q3=q3, q4=q4, quality=quality)
     data = export_csv_bytes(items)
     return Response(
         content=data,
@@ -368,9 +392,10 @@ def api_export_json(
     q2: str = Query(""),
     q3: str = Query(""),
     q4: str = Query(""),
+    quality: str = Query("exclude_random"),
 ) -> Response:
-    items = list_responses(source=source, consent=consent, q2=q2, q3=q3, q4=q4)
-    data = export_json_bytes(items)
+    items = list_responses(source=source, consent=consent, q2=q2, q3=q3, q4=q4, quality="all")
+    data = export_json_bytes(items, quality_mode=quality)
     return Response(
         content=data,
         media_type="application/json; charset=utf-8",

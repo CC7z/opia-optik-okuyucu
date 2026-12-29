@@ -87,7 +87,10 @@ export function initGForms(schema, onDataChanged) {
     if (!currentPreview) return;
     els.previewArea.classList.remove('hidden');
     els.fileTitle.textContent = currentPreview.filename;
-    els.summaryText.textContent = `${currentPreview.total_rows} satır bulundu · ${currentPreview.mapped_question_count}/27 soru eşleşti · ${currentPreview.duplicate_count} olası tekrar kayıt`;
+    const declTxt = currentPreview.declined_count
+      ? ` · ${currentPreview.declined_count} katılmak istemeyen (otomatik silinecek)`
+      : '';
+    els.summaryText.textContent = `${currentPreview.total_rows} satır bulundu · ${currentPreview.mapped_question_count}/27 soru eşleşti · ${currentPreview.duplicate_count} olası tekrar${declTxt}`;
     if (!els.batchName.value) els.batchName.value = currentPreview.filename.replace(/\.[^.]+$/, '');
 
     const missing = currentPreview.missing_questions || [];
@@ -129,9 +132,11 @@ export function initGForms(schema, onDataChanged) {
     els.previewHead.innerHTML = `<tr><th>Durum</th>${cols.map((k) => `<th>${k.toUpperCase()}</th>`).join('')}</tr>`;
     els.previewBody.innerHTML = (currentPreview.preview_rows || [])
       .map((r) => {
-        const dupBadge = r.is_duplicate
-          ? '<span class="pill pill-warn">Tekrar</span>'
-          : '<span class="pill pill-ok">Yeni</span>';
+        const badge = r.is_declined
+          ? '<span class="pill pill-danger">Reddedildi (Silinir)</span>'
+          : r.is_duplicate
+            ? '<span class="pill pill-warn">Tekrar</span>'
+            : '<span class="pill pill-ok">Yeni</span>';
         const tds = cols
           .map((k) => {
             const v = r.answers[k];
@@ -139,7 +144,7 @@ export function initGForms(schema, onDataChanged) {
             return `<td class="small" style="max-width:130px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(txt)}">${escapeHtml(txt)}</td>`;
           })
           .join('');
-        return `<tr><td>${dupBadge}</td>${tds}</tr>`;
+        return `<tr><td>${badge}</td>${tds}</tr>`;
       })
       .join('');
   }
@@ -158,8 +163,9 @@ export function initGForms(schema, onDataChanged) {
           batch_name: els.batchName.value.trim() || currentPreview.filename,
         }),
       });
+      const declMsg = res.skipped_declined ? `, ${res.skipped_declined} katılmak istemeyen otomatik silindi` : '';
       showToast(
-        `${res.inserted_count} kayıt eklendi (${res.skipped_duplicates} tekrar atlandı).`,
+        `${res.inserted_count} kayıt eklendi (${res.skipped_duplicates} tekrar atlandı${declMsg}).`,
         'ok'
       );
       currentPreview = null;

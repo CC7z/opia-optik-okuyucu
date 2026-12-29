@@ -122,9 +122,9 @@
             </div>
             <div class="sensitivity-bar">
               <label for="slider-threshold">İşaretleme Eşiği:</label>
-              <input id="slider-threshold" type="range" min="0.08" max="0.38" step="0.01" value="0.16" />
-              <span id="threshold-value" class="mono-sm">0.16</span>
-              <span class="muted small">(Düşük: soluk kalem · Yüksek: sadece koyu iz)</span>
+              <input id="slider-threshold" type="range" min="0.06" max="0.35" step="0.01" value="0.12" />
+              <span id="threshold-value" class="mono-sm">0.12</span>
+              <span class="muted small">(Düşük: soluk/dağınık kalem · Yüksek: sadece koyu iz)</span>
             </div>
             <div id="align-warnings" class="warning-strip hidden"></div>
             <div class="visual-viewport" id="visual-viewport">
@@ -159,6 +159,8 @@
                 </div>
               </div>
             </div>
+            <div id="inspector-consent-alert" class="alert-strip alert-danger hidden"></div>
+            <div id="inspector-quality-alert" class="alert-strip hidden"></div>
             <div id="inspector-status-pills" class="status-pills"></div>
             <div id="inspector-questions" class="editor-scroll"></div>
             <div class="editor-footer">
@@ -263,10 +265,18 @@
           </select>
         </div>
         <div class="filter-field">
+          <label for="flt-quality">Veri Kalitesi (Ters Madde)</label>
+          <select id="flt-quality">
+            <option value="exclude_random" selected>Rastgeleleri Hariç Tut (Önerilen)</option>
+            <option value="clean_only">Yalnızca Tutarlı Yanıtlar</option>
+            <option value="all">Tümü (Filtresiz)</option>
+          </select>
+        </div>
+        <div class="filter-field">
           <label for="flt-consent">Katılım Onamı</label>
           <select id="flt-consent">
-            <option value="approved_only">Sadece Onaylayanlar</option>
-            <option value="all">Tümü (Onam Filtresiz)</option>
+            <option value="all">Tümü (Reddedenler Oto-Silinir)</option>
+            <option value="approved_only">Sadece Açıkça Onaylayanlar</option>
           </select>
         </div>
         <div class="filter-field">
@@ -292,27 +302,54 @@
       <div id="stats-content">
         <div id="stats-kpi-grid" class="kpi-grid"></div>
 
+        <!-- VERİ KALİTESİ & TERS MADDE ANALİZİ -->
+        <div class="stats-block" id="stats-quality-section">
+          <div class="section-heading">
+            <h3>Veri Kalitesi, Ters Madde ve Rastgele Yanıt Analizi</h3>
+            <span class="muted small">SUS çift maddeleri (S2, S4, S6, S8, S10) ters kodlanır; çelişkili yanıtlar otomatik işaretlenir</span>
+          </div>
+          <div id="stats-quality-card" class="card section-card"></div>
+        </div>
+
+        <!-- KISIM 1: DEMOGRAFİK -->
         <div class="stats-block">
           <div class="section-heading">
             <h3>Kısım 1 — Demografik Bilgiler</h3>
-            <span class="muted small">Frekans (n) ve geçerli yanıt yüzdesi</span>
+            <span class="muted small">Frekans (n) ve geçerli yanıt yüzdesi · Katılmak istemeyenler otomatik silinir</span>
           </div>
           <div id="stats-demographics-grid" class="two-col-grid"></div>
         </div>
 
+        <!-- KISIM 2: PEDAGOJİK & GRAFİKLER -->
         <div class="stats-block">
           <div class="section-heading">
             <h3>Kısım 2 — Karşılaştırmalı Pedagojik ve Arayüz Değerlendirme</h3>
-            <span class="muted small">1 = Kesinlikle Katılmıyorum … 5 = Kesinlikle Katılıyorum</span>
+            <span class="muted small">Tüm 12 madde olumlu yönlüdür · 1 = Kesinlikle Katılmıyorum … 5 = Kesinlikle Katılıyorum</span>
           </div>
-          <div class="card section-card">
-            <h4 class="sub-heading">Alt Boyut Ortalamaları (A–D)</h4>
-            <div id="stats-dimensions-chart"></div>
+          <div class="two-col-grid">
+            <div class="card section-card" style="margin-bottom:0;">
+              <div class="chart-card-head">
+                <h4 class="sub-heading">Alt Boyut Radar Grafiği (A–D)</h4>
+                <button type="button" class="btn btn-ghost btn-xs btn-dl-chart" data-target="stats-radar-chart" data-file="opia_alt_boyut_radar.png">PNG İndir</button>
+              </div>
+              <div id="stats-radar-chart"></div>
+            </div>
+            <div class="card section-card" style="margin-bottom:0;">
+              <div class="chart-card-head">
+                <h4 class="sub-heading">Alt Boyut Kutu Grafiği (Box Plot: Min–Q1–Med–Q3–Maks)</h4>
+                <button type="button" class="btn btn-ghost btn-xs btn-dl-chart" data-target="stats-boxplot-chart" data-file="opia_alt_boyut_kutu_grafigi.png">PNG İndir</button>
+              </div>
+              <div id="stats-boxplot-chart"></div>
+            </div>
           </div>
-          <div class="card section-card">
-            <h4 class="sub-heading">Madde Bazında Likert Dağılımı (12 Madde)</h4>
+
+          <div class="card section-card mt-lg">
+            <div class="chart-card-head">
+              <h4 class="sub-heading">Ayrışan Yığılmış Likert Grafiği (Kısım 2 — 12 Madde)</h4>
+              <button type="button" class="btn btn-ghost btn-xs btn-dl-chart" data-target="stats-diverging-ped" data-file="opia_kisim2_likert_dagilim.png">PNG İndir</button>
+            </div>
             <div id="stats-ped-likert-legend" class="likert-legend"></div>
-            <div id="stats-ped-bars"></div>
+            <div id="stats-diverging-ped"></div>
             <div class="table-wrap mt-lg">
               <table class="data-table data-table-compact">
                 <thead>
@@ -324,6 +361,7 @@
                     <th>Ort.</th>
                     <th>SS</th>
                     <th>Med.</th>
+                    <th>r (Madde-Top.)</th>
                     <th>Katılım (4+5)</th>
                   </tr>
                 </thead>
@@ -333,24 +371,36 @@
           </div>
         </div>
 
+        <!-- KISIM 3: SUS & ALT ÖLÇEKLER -->
         <div class="stats-block">
           <div class="section-heading">
             <h3>Kısım 3 — Sistem Kullanılabilirlik Ölçeği (SUS)</h3>
-            <span class="muted small">Standart 0–100 skorlaması · Çift maddeler ters kodlanır</span>
+            <span class="muted small">Standart 0–100 skorlaması · Ters maddeler: S2, S4, S6, S8, S10 · Lewis &amp; Sauro 2-Faktör Ayrımı</span>
           </div>
           <div class="two-col-grid">
-            <div class="card section-card">
-              <h4 class="sub-heading">SUS Kıyaslama Ölçeği (Bangor et al.)</h4>
+            <div class="card section-card" style="margin-bottom:0;">
+              <div class="chart-card-head">
+                <h4 class="sub-heading">SUS Kıyaslama Ölçeği (Bangor et al.)</h4>
+                <button type="button" class="btn btn-ghost btn-xs btn-dl-chart" data-target="stats-sus-gauge" data-file="opia_sus_kiyaslama.png">PNG İndir</button>
+              </div>
               <div id="stats-sus-gauge"></div>
             </div>
-            <div class="card section-card">
-              <h4 class="sub-heading">SUS Skor Dağılımı (Histogram)</h4>
+            <div class="card section-card" style="margin-bottom:0;">
+              <div class="chart-card-head">
+                <h4 class="sub-heading">SUS Skor Dağılımı (Histogram)</h4>
+                <button type="button" class="btn btn-ghost btn-xs btn-dl-chart" data-target="stats-sus-histogram" data-file="opia_sus_histogram.png">PNG İndir</button>
+              </div>
               <div id="stats-sus-histogram"></div>
             </div>
           </div>
-          <div class="card section-card">
-            <h4 class="sub-heading">SUS Madde Bazında Yanıt Dağılımı (10 Madde)</h4>
-            <div class="table-wrap">
+
+          <div class="card section-card mt-lg">
+            <div class="chart-card-head">
+              <h4 class="sub-heading">SUS Ayrışan Likert Grafiği (Ters Maddeler İşaretli)</h4>
+              <button type="button" class="btn btn-ghost btn-xs btn-dl-chart" data-target="stats-diverging-sus" data-file="opia_sus_likert_dagilim.png">PNG İndir</button>
+            </div>
+            <div id="stats-diverging-sus"></div>
+            <div class="table-wrap mt-lg">
               <table class="data-table data-table-compact">
                 <thead>
                   <tr>
@@ -362,13 +412,44 @@
                     <th>3</th>
                     <th>4</th>
                     <th>5</th>
-                    <th>Ort.</th>
+                    <th>Ham Ort.</th>
+                    <th>Ters Ort.</th>
                     <th>SS</th>
+                    <th>r (Madde-Top.)</th>
                   </tr>
                 </thead>
                 <tbody id="stats-sus-table"></tbody>
               </table>
             </div>
+          </div>
+        </div>
+
+        <!-- İLERİ İSTATİSTİKSEL ANALİZ & BİLİMSEL GRAFİKLER -->
+        <div class="stats-block">
+          <div class="section-heading">
+            <h3>İleri İstatistiksel Analiz, Korelasyon ve Hipotez Testleri</h3>
+            <span class="muted small">Spearman ρ korelasyon ısı haritası, doğrusal regresyon, Tek Örneklem t-testi, Kruskal-Wallis H &amp; Mann-Whitney U</span>
+          </div>
+          <div class="two-col-grid">
+            <div class="card section-card" style="margin-bottom:0;">
+              <div class="chart-card-head">
+                <h4 class="sub-heading">Spearman ρ Korelasyon Isı Haritası</h4>
+                <button type="button" class="btn btn-ghost btn-xs btn-dl-chart" data-target="stats-corr-heatmap" data-file="opia_korelasyon_matrisi.png">PNG İndir</button>
+              </div>
+              <div id="stats-corr-heatmap"></div>
+            </div>
+            <div class="card section-card" style="margin-bottom:0;">
+              <div class="chart-card-head">
+                <h4 class="sub-heading">Pedagojik Ort. vs. SUS Saçılım &amp; Regresyon</h4>
+                <button type="button" class="btn btn-ghost btn-xs btn-dl-chart" data-target="stats-scatter-chart" data-file="opia_pedagojik_sus_sacilim.png">PNG İndir</button>
+              </div>
+              <div id="stats-scatter-chart"></div>
+            </div>
+          </div>
+
+          <div class="card section-card mt-lg">
+            <h4 class="sub-heading">Hipotez Testleri, Normallik (%95 GA, Çarpıklık/Basıklık) ve Etki Büyüklükleri</h4>
+            <div id="stats-inferential-tables"></div>
           </div>
         </div>
 
@@ -387,7 +468,7 @@
       <div class="panel-intro">
         <div>
           <h2>Kayıtlı Anket Yanıtları</h2>
-          <p>Tüm optik ve Google Forms kayıtlarını arayın, inceleyin, düzenleyin veya silin.</p>
+          <p>Tüm optik ve Google Forms kayıtlarını arayın, kalite durumunu inceleyin, düzenleyin veya silin.</p>
         </div>
         <div class="records-top-actions">
           <input id="rec-search" type="search" class="input-sm" placeholder="Dosya, kurum, sınıf ara..." />
@@ -396,6 +477,13 @@
             <option value="optik">Optik Okuyucu</option>
             <option value="google_forms">Google Forms</option>
           </select>
+          <select id="rec-quality-filter" class="input-sm">
+            <option value="all">Tüm Kalite</option>
+            <option value="clean_only">Tutarlı</option>
+            <option value="flagged_only">Şüpheli + Rastgele</option>
+            <option value="random_only">Sadece Rastgele</option>
+          </select>
+          <button id="btn-delete-all-random" type="button" class="btn btn-secondary btn-sm">Rastgeleleri Sil</button>
           <button id="btn-bulk-delete" type="button" class="btn btn-danger btn-sm hidden">Seçilenleri Sil</button>
         </div>
       </div>
@@ -409,7 +497,7 @@
                 <th>Kaynak</th>
                 <th>Dosya / Parti</th>
                 <th>Tarih</th>
-                <th>Onam</th>
+                <th>Kalite</th>
                 <th>Kurum / Sınıf / Modül</th>
                 <th>Kısım 2</th>
                 <th>SUS</th>

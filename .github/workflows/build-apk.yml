@@ -62,7 +62,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.0.${{ github.run_number }}"
+          TAG="v1.1.${{ github.run_number }}"
           gh release create "$TAG" dist/opia-optik-okuyucu-release.apk dist/opia-optik-okuyucu-debug.apk \
-            --title "Opia Optik Okuyucu $TAG" \
-            --notes "TÜBİTAK 2204-A Opia Öğrenci Anketi için çevrimdışı Android APK (OpenCV 4.10.0 + PDF okuyucu + SQLite + Google Forms CSV/ZIP/XLSX içe aktarıcı + Excel/CSV/JSON dışa aktarım)."
+            --title "Opia Optik Okuyucu $TAG (v1.1.0)" \
+            --notes "Opia Optik Okuyucu v1.1.0 (versionCode 2) — Yeni Özellikler:
+- Ters madde tespiti (SUS S2, S4, S6, S8, S10) ve psikometrik rastgele/tutarsız işaretleme analizi (D_PN, LongString, anlamsal çelişki, tek tıkla temizleme)
+- 'Hayır, katılmak istemiyorum.' diyen kayıtların otomatik reddedilmesi ve silinmesi
+- İleri istatistik bilimleri (%95 GA, Cronbach α ham/temiz karşılaştırma, madde-toplam r, tek örneklem t-testi, Spearman ρ / Pearson r matrisi, Kruskal-Wallis H, Mann-Whitney U, OLS regresyon)
+- PNG olarak indirilebilir yayın kalitesinde grafikler (Radar, Kutu Grafiği, Ayrışan Likert, Korelasyon Isı Haritası, Saçılım + Regresyon) ve 7 sekmeli Excel dışa aktarım
+- Azaltılmış OMR hassasiyeti ve dağınık/silik işaretleme + eğik kağıt iyileştirmeleri
+- Sabit uygulama imza anahtarı (v1.1.0 sonrası sürümler doğrudan üzerine güncellenir)"

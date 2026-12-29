@@ -1,4 +1,4 @@
-/** Kayıtlar workspace: searchable/filterable responses table, detail/edit modal, delete & bulk delete. */
+/** Kayıtlar workspace: searchable/filterable responses table with quality badges, 1-click random purge, and edit modal. */
 
 import { apiFetch, escapeHtml, showToast, sourceLabel } from './api.js';
 
@@ -11,6 +11,8 @@ export function initRecords(schema, onDataChanged) {
   const els = {
     search: document.getElementById('rec-search'),
     sourceFilter: document.getElementById('rec-source-filter'),
+    qualityFilter: document.getElementById('rec-quality-filter'),
+    btnDeleteAllRandom: document.getElementById('btn-delete-all-random'),
     btnBulkDelete: document.getElementById('btn-bulk-delete'),
     selectAll: document.getElementById('rec-select-all'),
     tbody: document.getElementById('records-table-body'),
@@ -33,6 +35,21 @@ export function initRecords(schema, onDataChanged) {
     searchTimer = setTimeout(() => refresh(), 200);
   });
   els.sourceFilter.addEventListener('change', () => refresh());
+  els.qualityFilter?.addEventListener('change', () => refresh());
+
+  els.btnDeleteAllRandom?.addEventListener('click', async () => {
+    try {
+      const res = await apiFetch('/api/responses/delete-flagged?mode=random', { method: 'POST' });
+      if (res.deleted_count > 0) {
+        showToast(`${res.deleted_count} rastgele işaretlenmiş kayıt silindi.`, 'ok');
+        onDataChanged();
+      } else {
+        showToast('Silinecek rastgele işaretlenmiş kayıt bulunamadı.', 'info');
+      }
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
 
   els.selectAll.addEventListener('change', () => {
     selectedIds = els.selectAll.checked ? new Set(records.map((r) => r.id)) : new Set();
@@ -68,6 +85,7 @@ export function initRecords(schema, onDataChanged) {
   async function refresh() {
     const p = new URLSearchParams();
     p.set('source', els.sourceFilter.value);
+    if (els.qualityFilter?.value) p.set('quality', els.qualityFilter.value);
     if (els.search.value.trim()) p.set('search', els.search.value.trim());
     try {
       const data = await apiFetch(`/api/responses?${p.toString()}`);
@@ -87,10 +105,11 @@ export function initRecords(schema, onDataChanged) {
     els.tbody.innerHTML = records
       .map((r) => {
         const a = r.answers || {};
+        const qi = r.quality || { flag: 'clean', label: 'Tutarlı', risk_score: 0, reasons: [] };
         const checked = selectedIds.has(r.id) ? 'checked' : '';
         const srcCls = r.source === 'google_forms' ? 'pill-accent' : 'pill-neutral';
-        const consentCls = r.consent === 'Evet, onaylıyorum.' ? 'pill-ok' : 'pill-warn';
-        const consentTxt = r.consent === 'Evet, onaylıyorum.' ? 'Evet' : r.consent === 'Hayır, katılmak istemiyorum.' ? 'Hayır' : '—';
+        const qCls = qi.flag === 'random' ? 'pill-danger' : qi.flag === 'suspicious' ? 'pill-warn' : 'pill-ok';
+        const qTitle = (qi.reasons || []).join(' | ') || 'Ters madde tutarlılığı uygun';
         const summary = [a.q2, a.q3, a.q4].filter(Boolean).join(' · ') || '—';
         const dt = (r.created_at || '').slice(0, 16).replace('T', ' ');
         return `
@@ -102,7 +121,7 @@ export function initRecords(schema, onDataChanged) {
               <div class="muted small">${escapeHtml(r.batch_name || '')}</div>
             </td>
             <td class="mono-xs muted">${dt}</td>
-            <td><span class="pill ${consentCls}">${consentTxt}</span></td>
+            <td><span class="pill ${qCls}" title="${escapeHtml(qTitle)}">${escapeHtml(qi.label)}${qi.risk_score ? ` (${qi.risk_score})` : ''}</span></td>
             <td class="small">${escapeHtml(summary)}</td>
             <td class="mono-xs">${r.pedagogic_mean !== null && r.pedagogic_mean !== undefined ? r.pedagogic_mean.toFixed(2) : '—'}</td>
             <td class="mono-xs"><strong>${r.sus_score !== null && r.sus_score !== undefined ? r.sus_score.toFixed(1) : '—'}</strong></td>
@@ -132,8 +151,9 @@ export function initRecords(schema, onDataChanged) {
       const rec = await apiFetch(`/api/responses/${id}`);
       editingRecord = rec;
       editingAnswers = JSON.parse(JSON.stringify(rec.answers || {}));
+      const qi = rec.quality || { label: 'Tutarlı', risk_score: 0 };
       els.modalTitle.textContent = rec.source_file || 'Kayıt Detayı';
-      els.modalSub.textContent = `${sourceLabel(rec.source)} · SUS: ${rec.sus_score ?? '—'} · Kısım 2: ${rec.pedagogic_mean ?? '—'}`;
+      els.modalSub.textContent = `${sourceLabel(rec.source)} · Kalite: ${qi.label} (${qi.risk_score}) · SUS: ${rec.sus_score ?? '—'} · Kısım 2: ${rec.pedagogic_mean ?? '—'}`;
       const hasImg = Boolean(rec.warped_image);
       els.modalVisual.classList.toggle('hidden', !hasImg);
       els.modalBody.classList.toggle('no-visual', !hasImg);
@@ -191,13 +211,17 @@ export function initRecords(schema, onDataChanged) {
   els.btnSave.addEventListener('click', async () => {
     if (!editingRecord) return;
     try {
-      await apiFetch(`/api/responses/${editingRecord.id}`, {
+      const res = await apiFetch(`/api/responses/${editingRecord.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ answers: editingAnswers }),
       });
       els.modal.classList.add('hidden');
-      showToast('Kayıt güncellendi.', 'ok');
+      if (res && res.deleted && res.reason === 'consent_declined') {
+        showToast('Katılmak istemiyorum seçildiği için kayıt otomatik silindi.', 'warn');
+      } else {
+        showToast('Kayıt güncellendi.', 'ok');
+      }
       onDataChanged();
     } catch (err) {
       showToast(err.message, 'error');

@@ -21,6 +21,7 @@ import numpy as np
 from PIL import Image, ImageOps
 from scipy.ndimage import percentile_filter
 
+from backend.quality import analyze_response_quality, is_consent_declined
 from backend.schema import QUESTIONS, compute_pedagogic_mean, compute_sus_score
 
 OMR_DIR = Path(__file__).resolve().parent
@@ -29,7 +30,7 @@ SCANS_DIR = BASE_DIR / "data" / "scans"
 TEMPLATE_JSON_PATH = OMR_DIR / "template_data.json"
 CANON_REF_PATH = OMR_DIR / "reference_canonical.png"
 
-DEFAULT_THRESHOLD = 0.16
+DEFAULT_THRESHOLD = 0.12
 
 _TEMPLATE_CACHE: Optional[Dict[str, Any]] = None
 _REF_FEATURES_CACHE: Optional[Tuple[np.ndarray, Any, np.ndarray, Tuple[int, int]]] = None
@@ -69,7 +70,8 @@ def _compute_local_ink(gray: np.ndarray, cw: int, ch: int) -> Tuple[np.ndarray, 
     ink = np.clip((bg_full - gray.astype(np.float32)) / np.maximum(bg_full, 40.0) * 255.0, 0.0, 255.0)
     vals = ink[ink > 22.0]
     page_ink_p95 = max(65.0, float(np.percentile(vals, 95))) if len(vals) > 500 else 120.0
-    dark_thr = max(28.0, 0.24 * page_ink_p95)
+    # Tolerant threshold so faint HB pencil ticks and thin slashes register cleanly without paper-noise triggers
+    dark_thr = max(22.0, 0.19 * page_ink_p95)
     return ink, page_ink_p95, dark_thr
 
 
@@ -228,7 +230,9 @@ def _try_sift_align(img_bgr: np.ndarray, cw: int, ch: int) -> Optional[Tuple[np.
             p_src_r[sel1].reshape(-1, 1, 2), p_dst_r[sel1].reshape(-1, 1, 2), h_method, 3.0, confidence=0.999
         )
         if H1 is not None and m1 is not None and int(m1.sum()) >= 12:
-            if _is_valid_homography(H1, (w, h), (cw, ch), p_dst_r[sel1][m1.ravel().astype(bool)]):
+            b1_pts = p_dst_r[sel1][m1.ravel().astype(bool)]
+            b1_span_ok = (b1_pts[:, 0].max() - b1_pts[:, 0].min()) >= cw * 0.25 and (b1_pts[:, 1].max() - b1_pts[:, 1].min()) >= 140.0
+            if b1_span_ok and _is_valid_homography(H1, (w, h), (cw, ch), None):
                 w1 = cv2.warpPerspective(
                     img_bgr, H1, (cw, ch), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT, borderValue=(255, 255, 255)
                 )
@@ -417,13 +421,13 @@ def _micro_snap_box(
     y: int,
     bw: int,
     bh: int,
-    max_shift: int = 4,
-    min_corr: float = 0.42,
-) -> Tuple[int, int]:
-    """Refine top-left corner (x, y) using a 14x14 hollow square template so borders never drift inside ROI."""
+    max_shift: int = 7,
+    min_corr: float = 0.45,
+    cell_bounds: Optional[Tuple[int, int, int, int]] = None,
+) -> Tuple[int, int, bool]:
+    """Refine top-left corner (x, y) using a 14x14 hollow square template bounded inside its cell."""
     tpl = _HOLLOW_TPL_14
     th, tw = tpl.shape[:2]
-    # Center the 14x14 template inside (bw, bh)
     cx = x + bw * 0.5
     cy = y + bh * 0.5
     exp_tl_x = int(round(cx - tw * 0.5))
@@ -432,152 +436,268 @@ def _micro_snap_box(
     ry0 = max(0, exp_tl_y - max_shift)
     rx1 = min(gray.shape[1], exp_tl_x + tw + max_shift)
     ry1 = min(gray.shape[0], exp_tl_y + th + max_shift)
+    if cell_bounds is not None:
+        cx0, cy0, cx1, cy1 = cell_bounds
+        rx0 = max(rx0, cx0 + 2)
+        ry0 = max(ry0, cy0 + 2)
+        rx1 = min(rx1, cx1 - 2)
+        ry1 = min(ry1, cy1 - 2)
     roi = gray[ry0:ry1, rx0:rx1]
     if roi.shape[0] < th or roi.shape[1] < tw:
-        return x, y
+        return x, y, False
     res = cv2.matchTemplate(roi, tpl, cv2.TM_CCOEFF_NORMED)
     _, mv, _, ml = cv2.minMaxLoc(res)
     if mv < min_corr:
-        return x, y
+        return x, y, False
     new_cx = rx0 + ml[0] + tw * 0.5
     new_cy = ry0 + ml[1] + th * 0.5
     nx = int(round(new_cx - bw * 0.5))
     ny = int(round(new_cy - bh * 0.5))
     if abs(nx - x) <= max_shift and abs(ny - y) <= max_shift:
-        return nx, ny
-    return x, y
+        return nx, ny, True
+    return x, y, False
+
+
+def _vertical_highpass_ink(ink: np.ndarray) -> np.ndarray:
+    """Suppress tall shaded bands (like Table 2 A/B/C/D grey headers) while preserving crisp thin horizontal rules."""
+    blur_v = cv2.GaussianBlur(ink, (1, 13), 0)
+    return np.clip(ink - blur_v, 0.0, 255.0)
 
 
 def _locate_likert_grid_cells(
     ink: np.ndarray,
+    ink_hp: np.ndarray,
     tpl: Dict[str, Any],
     tname: str,
     cw: int,
     ch: int,
-) -> Tuple[List[int], Dict[int, List[int]]]:
-    """Locate 6 vertical Likert dividers + cross-column smoothed per-column horizontal row lines."""
+) -> Tuple[List[int], List[int], int, int, Dict[int, List[int]]]:
+    """Locate tilted 6 vertical Likert dividers (top & bottom) + joint 2D planar horizontal row lines."""
     ti = tpl["tables"][tname]
     ho = ti["h_lines"]
     vo = ti["likert_v_lines"]
     y0, y1 = max(0, ho[0] - 35), min(ch, ho[-1] + 40)
+    y_mid = (y0 + y1) // 2
 
-    # 1) Tilt-tolerant vertical opening + constrained dx preventing ±1 column (48px) jumps
-    bin_ink = (ink[y0:y1, :] > 24.0).astype(np.uint8) * 255
-    vl = cv2.morphologyEx(bin_ink, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, 22)))
-    vp = vl.sum(axis=0).astype(np.float32) / 255.0
-    vp_sm = cv2.GaussianBlur(vp.reshape(1, -1), (5, 1), 0).reshape(-1)
+    # 1) Vertical dividers: 3x1 horizontal tolerance + 55px vertical opening erases all 14px checkboxes
+    #    while keeping even 3°-tilted continuous vertical table rules 100% intact!
+    bin_ink = (ink[y0:y1, :] > 22.0).astype(np.uint8) * 255
+    bin_tol = cv2.dilate(bin_ink, cv2.getStructuringElement(cv2.MORPH_RECT, (3, 1)))
+    vl = cv2.morphologyEx(bin_tol, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, 55)))
+    vl = cv2.bitwise_and(vl, bin_ink)
+    vp_all = vl.sum(axis=0).astype(np.float32) / 255.0
+    vp_sm = cv2.GaussianBlur(vp_all.reshape(1, -1), (7, 1), 0).reshape(-1)
+
+    split_r = max(1, y_mid - y0)
+    vp_top = vl[:split_r, :].sum(axis=0).astype(np.float32) / 255.0
+    vp_bot = vl[split_r:, :].sum(axis=0).astype(np.float32) / 255.0
+    vp_top_sm = cv2.GaussianBlur(vp_top.reshape(1, -1), (5, 1), 0).reshape(-1)
+    vp_bot_sm = cv2.GaussianBlur(vp_bot.reshape(1, -1), (5, 1), 0).reshape(-1)
 
     v_rel = np.array(vo, dtype=np.float32) - vo[0]
+    band_h_f = float(max(1, y1 - y0))
     best_sc = -1e9
     best_cols = list(vo)
-    for dx in range(-22, 25):
-        for sc in (0.97, 0.985, 1.0, 1.015, 1.03, 1.045):
+    for dx in range(-26, 38):
+        for sc in (0.955, 0.97, 0.985, 1.0, 1.015, 1.03, 1.045):
             xs = [int(round(vo[0] + dx + r * sc)) for r in v_rel]
-            if xs[0] < 1010 or xs[-1] >= cw - 5:
+            if xs[0] < 985 or xs[-1] >= cw - 12:
                 continue
-            score = sum(float(vp_sm[x]) for x in xs)
+            step = (xs[-1] - xs[0]) / 5.0
+            vals = [float(vp_sm[x]) for x in xs]
+            score = sum(vals)
+            # Penalize any missing divider (prevents shifting off into blank margin on tight scans)
+            missing = sum(1 for v in vals if v < band_h_f * 0.14)
+            score -= missing * band_h_f * 0.55
+            # Right-neighbor guard excluding outermost 25px dark scanner/page edge
+            r_lo = min(cw - 25, xs[-1] + int(round(step * 0.72)))
+            r_hi = min(cw - 25, xs[-1] + int(round(step * 1.28)))
+            if r_hi > r_lo:
+                score -= 1.30 * float(np.max(vp_sm[r_lo:r_hi]))
+            # Left-neighbor guard >= right guard so shifting right onto a dark page edge never wins
+            l_lo = max(960, xs[0] - int(round(step * 1.28)))
+            l_hi = max(960, xs[0] - int(round(step * 0.72)))
+            if l_hi > l_lo:
+                score -= 1.45 * float(np.max(vp_sm[l_lo:l_hi]))
+            score -= 0.35 * abs(dx)
             if score > best_sc:
                 best_sc = score
                 best_cols = xs
 
-    sv: List[int] = []
+    half_h = max(1.0, float(split_r))
+    sv_top_raw: List[int] = []
+    sv_bot_raw: List[int] = []
+    tilts: List[float] = []
     for x in best_cols:
-        sx, val = _snap_line_1d(vp, x, search_win=5)
-        sv.append(sx if val > (y1 - y0) * 0.12 else x)
+        xt, vt = _snap_line_1d(vp_top_sm, x, search_win=12)
+        xb, vb = _snap_line_1d(vp_bot_sm, x, search_win=12)
+        xt = xt if vt > half_h * 0.14 else x
+        xb = xb if vb > half_h * 0.14 else x
+        sv_top_raw.append(xt)
+        sv_bot_raw.append(xb)
+        if vt > half_h * 0.18 and vb > half_h * 0.18:
+            tilts.append(float(xb - xt))
 
-    # 2) Independently per column c=0..4, comb-match horizontal row lines using 30th percentile
+    med_tilt = float(np.median(tilts)) if tilts else 0.0
+    med_tilt = float(np.clip(med_tilt, -22.0, 22.0))
+    sv_top: List[int] = []
+    sv_bot: List[int] = []
+    for i, x in enumerate(best_cols):
+        mid_x = 0.5 * (sv_top_raw[i] + sv_bot_raw[i])
+        sv_top.append(int(round(mid_x - 0.5 * med_tilt)))
+        sv_bot.append(int(round(mid_x + 0.5 * med_tilt)))
+
+    y_top_anchor = int(round(0.5 * (y0 + y_mid)))
+    y_bot_anchor = int(round(0.5 * (y_mid + y1)))
+
+    # 2) Joint 2D planar horizontal row comb fit across ALL 5 columns using vertical high-pass ink
     h_rel = np.array(ho, dtype=np.float32) - ho[0]
     col_hps: Dict[int, np.ndarray] = {}
     col_hps_sm: Dict[int, np.ndarray] = {}
-    col_dys: Dict[int, int] = {}
-    col_best_ys: Dict[int, List[int]] = {}
-
-    def _fit_col_comb(c_idx: int, dy_lo: int, dy_hi: int) -> Tuple[int, List[int]]:
-        hp_sm = col_hps_sm[c_idx]
-        best_hs = -1e9
-        best_dy = 0
-        best_ys = list(ho)
-        for dy in range(dy_lo, dy_hi + 1):
-            for sc in (0.975, 0.99, 1.0, 1.01, 1.025):
-                ys = [int(round(ho[0] + dy + r * sc)) for r in h_rel]
-                if ys[0] < 10 or ys[-1] >= ch - 10:
-                    continue
-                s = sum(float(hp_sm[y]) for y in ys)
-                if s > best_hs:
-                    best_hs = s
-                    best_dy = dy
-                    best_ys = ys
-        return best_dy, best_ys
 
     for c in range(5):
-        cx0, cx1 = max(0, sv[c] + 3), min(cw, sv[c + 1] - 3)
+        mx0 = int(round(0.5 * (sv_top[c] + sv_bot[c])))
+        mx1 = int(round(0.5 * (sv_top[c + 1] + sv_bot[c + 1])))
+        cx0, cx1 = max(0, mx0 + 4), min(cw, mx1 - 4)
         if cx1 <= cx0:
-            col_dys[c] = 0
-            col_best_ys[c] = list(ho)
             col_hps[c] = np.zeros(ch, dtype=np.float32)
             col_hps_sm[c] = np.zeros(ch, dtype=np.float32)
             continue
-        hp = np.percentile(ink[:, cx0:cx1], 30, axis=1).astype(np.float32)
+        hp = np.percentile(ink_hp[:, cx0:cx1], 30, axis=1).astype(np.float32)
         col_hps[c] = hp
         col_hps_sm[c] = cv2.GaussianBlur(hp.reshape(-1, 1), (1, 5), 0).reshape(-1)
-        dy_c, ys_c = _fit_col_comb(c, -28, 32)
-        col_dys[c] = dy_c
-        col_best_ys[c] = ys_c
 
-    # Cross-column smoothness guard prevents any single column from skipping a row
-    med_dy = float(np.median([col_dys[c] for c in range(5)]))
+    best_hs = -1e9
+    best_params = (0, 1.0, 0.0)
+    for dy in range(-32, 36, 2):
+        for sc in (0.96, 0.98, 1.0, 1.02, 1.04):
+            ys_base = [ho[0] + dy + r * sc for r in h_rel]
+            if ys_base[0] < 12 or ys_base[-1] >= ch - 12:
+                continue
+            for slope in (-4.0, -2.0, 0.0, 2.0, 4.0):
+                total_s = 0.0
+                valid = True
+                for c in range(5):
+                    off = slope * (c - 2)
+                    hp_s = col_hps_sm[c]
+                    for yb in ys_base:
+                        yi = int(round(yb + off))
+                        if yi < 5 or yi >= ch - 5:
+                            valid = False
+                            break
+                        total_s += float(hp_s[yi])
+                    if not valid:
+                        break
+                if valid and total_s > best_hs:
+                    best_hs = total_s
+                    best_params = (dy, sc, slope)
+
+    b_dy, b_sc, b_sl = best_params
+    for dy in range(b_dy - 3, b_dy + 4):
+        for dsc in (-0.01, -0.005, 0.0, 0.005, 0.01):
+            sc = b_sc + dsc
+            ys_base = [ho[0] + dy + r * sc for r in h_rel]
+            if ys_base[0] < 10 or ys_base[-1] >= ch - 10:
+                continue
+            for dsl in (-1.5, -1.0, -0.5, 0.0, 0.5, 1.0, 1.5):
+                slope = b_sl + dsl
+                total_s = 0.0
+                valid = True
+                for c in range(5):
+                    off = slope * (c - 2)
+                    hp_s = col_hps_sm[c]
+                    for yb in ys_base:
+                        yi = int(round(yb + off))
+                        if yi < 5 or yi >= ch - 5:
+                            valid = False
+                            break
+                        total_s += float(hp_s[yi])
+                    if not valid:
+                        break
+                if valid and total_s > best_hs:
+                    best_hs = total_s
+                    best_params = (dy, sc, slope)
+
+    f_dy, f_sc, f_sl = best_params
     col_rows: Dict[int, List[int]] = {}
     for c in range(5):
-        if abs(col_dys[c] - med_dy) > 10.0 and col_hps_sm[c].size > 0:
-            lo = max(-28, int(round(med_dy)) - 10)
-            hi = min(32, int(round(med_dy)) + 10)
-            _, col_best_ys[c] = _fit_col_comb(c, lo, hi)
         hp = col_hps[c]
+        off = f_sl * (c - 2)
         sh: List[int] = []
-        for y in col_best_ys[c]:
-            sy, val = _snap_line_1d(hp, y, search_win=4)
-            sh.append(sy if val > 18.0 else y)
+        for r in h_rel:
+            y_pred = int(round(ho[0] + f_dy + r * f_sc + off))
+            sy, val = _snap_line_1d(hp, y_pred, search_win=3)
+            sh.append(sy if val > 10.0 else y_pred)
         col_rows[c] = sh
 
-    return sv, col_rows
+    return sv_top, sv_bot, y_top_anchor, y_bot_anchor, col_rows
+
+
+def _interp_col_x(sv_top: List[int], sv_bot: List[int], y_top: int, y_bot: int, ci: int, y_val: float) -> Tuple[int, int]:
+    denom = max(1.0, float(y_bot - y_top))
+    t = (y_val - y_top) / denom
+    x0 = int(round(sv_top[ci] + t * (sv_bot[ci] - sv_top[ci])))
+    x1 = int(round(sv_top[ci + 1] + t * (sv_bot[ci + 1] - sv_top[ci + 1])))
+    return x0, x1
 
 
 def _localize_all_boxes(gray: np.ndarray, ink: np.ndarray, tpl: Dict[str, Any]) -> List[Dict[str, Any]]:
     cw, ch = tpl["canonical_w"], tpl["canonical_h"]
+    ink_hp = _vertical_highpass_ink(ink)
 
-    # Table 1 horizontal row snapping (25th percentile across answer column rejects text & checkboxes!)
     t1_ho = tpl["tables"]["table1"]["h_lines"]
-    hp1 = np.percentile(ink[:, 490:1280], 25, axis=1).astype(np.float32)
+    hp1 = np.percentile(ink_hp[:, 490:1280], 25, axis=1).astype(np.float32)
     t1_hs: List[int] = []
     for y in t1_ho:
         sy, val = _snap_line_1d(hp1, y, search_win=10)
-        t1_hs.append(sy if val > 18.0 else y)
+        t1_hs.append(sy if val > 10.0 else y)
 
-    # Tables 2 & 3 per-column comb grid locking
-    g2_v, g2_rows = _locate_likert_grid_cells(ink, tpl, "table2", cw, ch)
-    g3_v, g3_rows = _locate_likert_grid_cells(ink, tpl, "table3", cw, ch)
+    g2_vt, g2_vb, g2_yt, g2_yb, g2_rows = _locate_likert_grid_cells(ink, ink_hp, tpl, "table2", cw, ch)
+    g3_vt, g3_vb, g3_yt, g3_yb, g3_rows = _locate_likert_grid_cells(ink, ink_hp, tpl, "table3", cw, ch)
 
     localized: List[Dict[str, Any]] = []
+    table_snaps: Dict[int, List[Tuple[int, int]]] = {1: [], 2: [], 3: []}
+    unsnapped_indices: Dict[int, List[int]] = {1: [], 2: [], 3: []}
+
     for b in tpl["checkboxes"]:
         bw, bh = int(b["w"]), int(b["h"])
         sec = int(b["section"])
         if sec == 1:
             qn = int(b["question_id"][1:]) - 1
             dy = int(round(0.5 * ((t1_hs[qn] - t1_ho[qn]) + (t1_hs[qn + 1] - t1_ho[qn + 1]))))
-            x, y = int(b["x"]), int(b["y"]) + dy
-            x, y = _micro_snap_box(gray, x, y, bw, bh, max_shift=5, min_corr=0.38)
+            x0_pred, y0_pred = int(b["x"]), int(b["y"]) + dy
             lcell = [int(b["cell_rect"][0]), int(t1_hs[qn]), int(b["cell_rect"][2]), int(t1_hs[qn + 1])]
+            nx, ny, snapped = _micro_snap_box(
+                gray, x0_pred, y0_pred, bw, bh, max_shift=4, min_corr=0.48,
+                cell_bounds=(lcell[0], lcell[1], lcell[2], lcell[3]),
+            )
+            if snapped:
+                table_snaps[1].append((nx - x0_pred, ny - y0_pred))
+            else:
+                unsnapped_indices[1].append(len(localized))
+            x, y = nx, ny
         else:
             tn = "table2" if sec == 2 else "table3"
-            sv, col_rows = (g2_v, g2_rows) if sec == 2 else (g3_v, g3_rows)
+            sv_t, sv_b, y_t, y_b, col_rows = (
+                (g2_vt, g2_vb, g2_yt, g2_yb, g2_rows) if sec == 2 else (g3_vt, g3_vb, g3_yt, g3_yb, g3_rows)
+            )
             qi = int(b["question_id"][1:]) - 1
             ri = tpl["tables"][tn]["item_row_indices"][qi]
             ci = int(b["option_index"])
-            cx0, cx1 = sv[ci], sv[ci + 1]
             ry0, ry1 = col_rows[ci][ri], col_rows[ci][ri + 1]
-            x = int(round(0.5 * (cx0 + cx1) - 0.5 * bw))
-            y = int(round(0.5 * (ry0 + ry1) - 0.5 * bh))
-            x, y = _micro_snap_box(gray, x, y, bw, bh, max_shift=3, min_corr=0.45)
+            ym = 0.5 * (ry0 + ry1)
+            cx0, cx1 = _interp_col_x(sv_t, sv_b, y_t, y_b, ci, ym)
+            x0_pred = int(round(0.5 * (cx0 + cx1) - 0.5 * bw))
+            y0_pred = int(round(ym - 0.5 * bh))
+            nx, ny, snapped = _micro_snap_box(
+                gray, x0_pred, y0_pred, bw, bh, max_shift=7, min_corr=0.45,
+                cell_bounds=(cx0, ry0, cx1, ry1),
+            )
+            if snapped:
+                table_snaps[sec].append((nx - x0_pred, ny - y0_pred))
+            else:
+                unsnapped_indices[sec].append(len(localized))
+            x, y = nx, ny
             lcell = [int(cx0), int(ry0), int(cx1), int(ry1)]
 
         localized.append(
@@ -588,8 +708,20 @@ def _localize_all_boxes(gray: np.ndarray, ink: np.ndarray, tpl: Dict[str, Any]) 
                 "lw": bw,
                 "lh": bh,
                 "lcell": lcell,
+                "snapped": snapped,
             }
         )
+
+    for sec in (1, 2, 3):
+        snaps = table_snaps[sec]
+        if len(snaps) >= 5:
+            med_dx = int(round(float(np.median([s[0] for s in snaps]))))
+            med_dy = int(round(float(np.median([s[1] for s in snaps]))))
+            if med_dx != 0 or med_dy != 0:
+                for idx in unsnapped_indices[sec]:
+                    localized[idx]["lx"] += med_dx
+                    localized[idx]["ly"] += med_dy
+
     return localized
 
 
@@ -599,22 +731,26 @@ def _score_boxes(
     page_ink_p95: float,
     dark_thr: float,
 ) -> List[Dict[str, Any]]:
-    """Score all 134 checkboxes using a self-centering 9x9 min-window interior core + conservative outer-ring check."""
+    """Score all 134 checkboxes: border-safe 7x7 core + sloppy checkmark/circle halo detector."""
     ih, iw = ink.shape[:2]
     scored: List[Dict[str, Any]] = []
-    win = 9
+    win = 7
     half = win // 2
 
     for b in localized:
         x, y, w, h = int(b["lx"]), int(b["ly"]), int(b["lw"]), int(b["lh"])
         cx = int(round(x + w * 0.5))
         cy = int(round(y + h * 0.5))
+        snapped = bool(b.get("snapped", False))
+        # Snapped Likert boxes are centered to <1px -> tight ±1px search never dodges thin ticks.
+        # Table 1 uses ±3px over 7x7 so slightly compressed top-band boxes never bleed borders.
+        sr = 3 if b["section"] == 1 else (1 if snapped else 2)
 
         best_inner = 999.0
         best_fill = 0.0
         best_mean = 0.0
-        for dy_s in range(-3, 4):
-            for dx_s in range(-3, 4):
+        for dy_s in range(-sr, sr + 1):
+            for dx_s in range(-sr, sr + 1):
                 x0 = max(0, cx + dx_s - half)
                 y0 = max(0, cy + dy_s - half)
                 x1 = min(iw, x0 + win)
@@ -623,8 +759,8 @@ def _score_boxes(
                 if patch.size == 0:
                     continue
                 fill = float(np.mean(patch > dark_thr))
-                mean_n = float(np.mean(patch) / page_ink_p95)
-                sc = 0.55 * fill + 0.45 * min(1.0, mean_n * 1.30)
+                mean_n = float(np.mean(patch) / max(45.0, page_ink_p95 * 0.85))
+                sc = 0.58 * fill + 0.42 * min(1.0, mean_n * 1.35)
                 if sc < best_inner:
                     best_inner = sc
                     best_fill = fill
@@ -632,27 +768,43 @@ def _score_boxes(
 
         inner_score = 0.0 if best_inner > 900.0 else best_inner
         outer_score = 0.0
+        cx0, cy0, cx1, cy1 = b["lcell"]
 
-        # Conservative outer-ring check for Tables 2 & 3 (catches circled checkboxes without blank false alarms)
         if b["section"] in (2, 3):
-            cx0, cy0, cx1, cy1 = b["lcell"]
-            ox0, oy0 = max(0, cx0 + 7), max(0, cy0 + 7)
-            ox1, oy1 = min(iw, cx1 - 7), min(ih, cy1 - 7)
-            if ox1 > ox0 and oy1 > oy0:
-                patch = ink[oy0:oy1, ox0:ox1]
-                mask = np.ones(patch.shape, dtype=bool)
-                bx0_r = max(0, (x - 4) - ox0)
-                by0_r = max(0, (y - 4) - oy0)
-                bx1_r = min(patch.shape[1], (x + w + 4) - ox0)
-                by1_r = min(patch.shape[0], (y + h + 4) - oy0)
-                mask[by0_r:by1_r, bx0_r:bx1_r] = False
-                ring = patch[mask]
-                if ring.size > 20:
-                    outer_fill = float(np.mean(ring > (dark_thr * 1.35)))
-                    if outer_fill > 0.18:
-                        outer_score = min(1.0, outer_fill * 1.8)
+            ox0, oy0 = max(0, cx0 + 6), max(0, cy0 + 6)
+            ox1, oy1 = min(iw, cx1 - 6), min(ih, cy1 - 6)
+            bx0, by0 = max(ox0, x - 3), max(oy0, y - 3)
+            bx1, by1 = min(ox1, x + w + 3), min(oy1, y + h + 3)
+            ring_thr = dark_thr * 1.15
+            strips = [
+                ink[oy0:by0, ox0:ox1] if by0 > oy0 else None,  # top
+                ink[by1:oy1, ox0:ox1] if oy1 > by1 else None,  # bottom
+                ink[by0:by1, ox0:bx0] if bx0 > ox0 else None,  # left
+                ink[by0:by1, bx1:ox1] if ox1 > bx1 else None,  # right
+            ]
+            side_fills: List[float] = [
+                float(np.mean(s > ring_thr)) if (s is not None and s.size >= 8) else 0.0
+                for s in strips
+            ]
+            top_f, bot_f, left_f, right_f = side_fills
+            sides_hit = sum(1 for sf in side_fills if sf > 0.11)
 
-        combined = max(inner_score, 0.72 * inner_score + 0.45 * outer_score) if b["section"] in (2, 3) else inner_score
+            # 1) Circled checkbox (ink wraps >=3 sides or left+right+top/bottom)
+            if sides_hit >= 3 or (left_f > 0.12 and right_f > 0.12 and max(top_f, bot_f) > 0.07):
+                top3 = sorted(side_fills, reverse=True)[:3]
+                outer_score = max(outer_score, min(1.0, 0.18 + 1.45 * (sum(top3) / 3.0)))
+
+            # 2) Sloppy off-center checkmark/tick drawn right beside/above-right of the ☐ box
+            ur_y0, ur_y1 = max(oy0, y - 5), min(oy1, y + h - 1)
+            ur_x0, ur_x1 = min(ox1, x + w + 2), min(ox1, x + w + 15)
+            ur_patch = ink[ur_y0:ur_y1, ur_x0:ur_x1] if (ur_y1 > ur_y0 and ur_x1 > ur_x0) else None
+            ur_fill = float(np.mean(ur_patch > ring_thr)) if (ur_patch is not None and ur_patch.size >= 12) else 0.0
+            bot_edge = ink[max(oy0, cy1 - 8):max(oy0, cy1 - 4), ox0:ox1]
+            bot_entry = float(np.mean(bot_edge > ring_thr)) if bot_edge.size >= 10 else 0.0
+            if ur_fill > 0.16 and (inner_score > 0.030 or (ur_fill > 0.24 and bot_entry < 0.07)):
+                outer_score = max(outer_score, min(0.55, ur_fill * 0.72 + inner_score * 0.6))
+
+        combined = max(inner_score, outer_score)
         final_score = float(np.clip(combined, 0.0, 1.0))
 
         scored.append(
@@ -685,7 +837,7 @@ def classify_answers(
 
     answers: Dict[str, Any] = {}
     status_map: Dict[str, Dict[str, Any]] = {}
-    low_band_upper = threshold + 0.10
+    low_band_upper = threshold + 0.08
 
     for q in QUESTIONS:
         qid = q["id"]
@@ -704,6 +856,19 @@ def classify_answers(
             status_map[qid] = {"status": st, "marked_count": len(marked), "max_score": round(max_sc, 3)}
         else:
             if len(marked) == 0:
+                # Faint-mark relative rescue for Likert rows (e.g. very light single pencil tick 10x above blank neighbors)
+                ranked = sorted(q_boxes, key=lambda z: z["score"], reverse=True)
+                if (
+                    q["type"] == "likert"
+                    and len(ranked) >= 2
+                    and ranked[0]["score"] >= max(0.045, threshold * 0.38)
+                    and ranked[0]["score"] >= ranked[1]["score"] * 3.5
+                    and (ranked[0]["score"] - ranked[1]["score"]) >= 0.032
+                ):
+                    answers[qid] = ranked[0]["option_value"]
+                    st = "low_confidence"
+                    status_map[qid] = {"status": st, "marked_count": 1, "max_score": round(max_sc, 3)}
+                    continue
                 answers[qid] = None
                 st = "empty"
             elif len(marked) == 1:
@@ -711,17 +876,19 @@ def classify_answers(
                 answers[qid] = chosen["option_value"]
                 others = [b["score"] for b in q_boxes if b["id"] != chosen["id"]]
                 second = max(others, default=0.0)
-                if chosen["score"] < low_band_upper or (second >= threshold * 0.78 and chosen["score"] - second < 0.08):
+                if chosen["score"] < low_band_upper or (second >= threshold * 0.80 and chosen["score"] - second < 0.06):
                     st = "low_confidence"
                 else:
                     st = "ok"
             else:
                 top = sorted(marked, key=lambda z: z["score"], reverse=True)
-                if top[0]["score"] >= 0.45 and top[0]["score"] - top[1]["score"] >= 0.28:
-                    answers[qid] = top[0]["option_value"]
+                s0, s1 = top[0]["score"], top[1]["score"]
+                answers[qid] = top[0]["option_value"]
+                if s0 >= s1 * 2.1 and (s0 - s1) >= 0.14:
+                    st = "ok"
+                elif s0 >= s1 * 1.50 and (s0 - s1) >= 0.08:
                     st = "low_confidence"
                 else:
-                    answers[qid] = top[0]["option_value"]
                     st = "conflict"
             status_map[qid] = {"status": st, "marked_count": len(marked), "max_score": round(max_sc, 3)}
 
@@ -769,6 +936,9 @@ def process_image_bgr(
     n_conflict = sum(1 for v in q_status.values() if v["status"] == "conflict")
     n_empty = sum(1 for v in q_status.values() if v["status"] == "empty")
 
+    quality_info = analyze_response_quality(answers)
+    declined = is_consent_declined(answers)
+
     return {
         "scan_id": scan_id,
         "source_file": source_file,
@@ -784,6 +954,7 @@ def process_image_bgr(
         "answers": answers,
         "question_status": q_status,
         "boxes": scored_boxes,
+        "quality": quality_info,
         "summary": {
             "total_questions": len(QUESTIONS),
             "ok": n_ok,
@@ -793,5 +964,9 @@ def process_image_bgr(
             "needs_review": (n_low + n_conflict) > 0 or align_meta["quality_pct"] < 40,
             "sus_score": compute_sus_score(answers),
             "pedagogic_mean": compute_pedagogic_mean(answers),
+            "consent_declined": declined,
+            "quality_flag": quality_info["flag"],
+            "quality_label": quality_info["label"],
+            "risk_score": quality_info["risk_score"],
         },
     }

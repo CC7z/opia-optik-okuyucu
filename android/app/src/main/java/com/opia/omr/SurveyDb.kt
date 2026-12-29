@@ -64,6 +64,13 @@ class SurveyDb(context: Context) : SQLiteOpenHelper(context, "opia_omr.db", null
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
 
+    override fun onOpen(db: SQLiteDatabase) {
+        super.onOpen(db)
+        if (!db.isReadOnly) {
+            db.delete("responses", "consent = ?", arrayOf(QualityAnalyzer.DECLINED_CONSENT))
+        }
+    }
+
     private fun nowIso(): String {
         val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
         fmt.timeZone = TimeZone.getTimeZone("UTC")
@@ -138,6 +145,7 @@ class SurveyDb(context: Context) : SQLiteOpenHelper(context, "opia_omr.db", null
     }
 
     private fun cursorToJson(c: Cursor): JSONObject {
+        val answers = JSONObject(c.getString(c.getColumnIndexOrThrow("answers_json")))
         val obj = JSONObject()
         obj.put("id", c.getString(c.getColumnIndexOrThrow("id")))
         obj.put("source", c.getString(c.getColumnIndexOrThrow("source")))
@@ -149,7 +157,7 @@ class SurveyDb(context: Context) : SQLiteOpenHelper(context, "opia_omr.db", null
         obj.put("scan_id", if (c.isNull(scanIdIdx)) JSONObject.NULL else c.getString(scanIdIdx))
         val warpIdx = c.getColumnIndexOrThrow("warped_image")
         obj.put("warped_image", if (c.isNull(warpIdx)) JSONObject.NULL else c.getString(warpIdx))
-        obj.put("answers", JSONObject(c.getString(c.getColumnIndexOrThrow("answers_json"))))
+        obj.put("answers", answers)
         val metaStr = c.getString(c.getColumnIndexOrThrow("meta_json"))
         obj.put("meta", if (metaStr.isNullOrEmpty()) JSONObject() else JSONObject(metaStr))
         val susIdx = c.getColumnIndexOrThrow("sus_score")
@@ -157,6 +165,7 @@ class SurveyDb(context: Context) : SQLiteOpenHelper(context, "opia_omr.db", null
         val pedIdx = c.getColumnIndexOrThrow("pedagogic_mean")
         obj.put("pedagogic_mean", if (c.isNull(pedIdx)) JSONObject.NULL else c.getDouble(pedIdx))
         obj.put("consent", c.getString(c.getColumnIndexOrThrow("consent")) ?: "Belirtilmedi")
+        obj.put("quality", QualityAnalyzer.analyze(answers))
         obj.put("created_at", c.getString(c.getColumnIndexOrThrow("created_at")))
         obj.put("updated_at", c.getString(c.getColumnIndexOrThrow("updated_at")))
         return obj
@@ -170,6 +179,7 @@ class SurveyDb(context: Context) : SQLiteOpenHelper(context, "opia_omr.db", null
         try {
             for (item in items) {
                 val cleaned = SurveySchema.sanitizeAnswers(item.optJSONObject("answers") ?: JSONObject())
+                if (QualityAnalyzer.isConsentDeclined(cleaned)) continue
                 val sus = SurveySchema.computeSusScore(cleaned)
                 val ped = SurveySchema.computePedagogicMean(cleaned)
                 val consent = cleaned.optString("q1", "").ifBlank { "Belirtilmedi" }
@@ -214,6 +224,7 @@ class SurveyDb(context: Context) : SQLiteOpenHelper(context, "opia_omr.db", null
                         .put("sus_score", sus ?: JSONObject.NULL)
                         .put("pedagogic_mean", ped ?: JSONObject.NULL)
                         .put("consent", consent)
+                        .put("quality", QualityAnalyzer.analyze(cleaned))
                         .put("created_at", now)
                         .put("updated_at", now)
                 )
@@ -231,13 +242,14 @@ class SurveyDb(context: Context) : SQLiteOpenHelper(context, "opia_omr.db", null
         q2: String = "",
         q3: String = "",
         q4: String = "",
-        search: String = ""
+        search: String = "",
+        quality: String = "all"
     ): List<JSONObject> {
         val out = mutableListOf<JSONObject>()
         readableDatabase.rawQuery("SELECT * FROM responses ORDER BY created_at DESC", null).use { c ->
             while (c.moveToNext()) {
                 val rec = cursorToJson(c)
-                if (matchesFilters(rec, source, consent, q2, q3, q4, search)) out.add(rec)
+                if (matchesFilters(rec, source, consent, q2, q3, q4, search, quality)) out.add(rec)
             }
         }
         return out
@@ -250,7 +262,8 @@ class SurveyDb(context: Context) : SQLiteOpenHelper(context, "opia_omr.db", null
         q2: String,
         q3: String,
         q4: String,
-        search: String
+        search: String,
+        quality: String
     ): Boolean {
         val recSrc = rec.optString("source", "")
         if (source.isNotEmpty() && source != "all") {
@@ -261,8 +274,14 @@ class SurveyDb(context: Context) : SQLiteOpenHelper(context, "opia_omr.db", null
             }
         }
         val recConsent = rec.optString("consent", "")
-        if (consent == "approved_only" && recConsent != "Evet, onaylıyorum.") return false
-        if (consent == "declined_only" && recConsent != "Hayır, katılmak istemiyorum.") return false
+        if (consent == "approved_only" && recConsent != QualityAnalyzer.APPROVED_CONSENT) return false
+        if (consent == "declined_only" && recConsent != QualityAnalyzer.DECLINED_CONSENT) return false
+
+        val qFlag = rec.optJSONObject("quality")?.optString("flag", "clean") ?: "clean"
+        if (quality == "exclude_random" && qFlag == "random") return false
+        if (quality == "clean_only" && qFlag != "clean") return false
+        if (quality == "flagged_only" && qFlag == "clean") return false
+        if (quality == "random_only" && qFlag != "random") return false
 
         val ans = rec.optJSONObject("answers") ?: JSONObject()
         if (q2.isNotEmpty() && q2 != "all" && ans.optString("q2", "") != q2) return false
@@ -273,9 +292,10 @@ class SurveyDb(context: Context) : SQLiteOpenHelper(context, "opia_omr.db", null
             val sLow = SurveySchema.trLower(search)
             val q5Arr = ans.optJSONArray("q5")
             val q5Str = if (q5Arr != null) (0 until q5Arr.length()).joinToString(" ") { q5Arr.optString(it) } else ""
+            val qLabel = rec.optJSONObject("quality")?.optString("label", "") ?: ""
             val hay = SurveySchema.trLower(
                 "${rec.optString("source_file")} ${rec.optString("batch_name")} $recSrc " +
-                    "${ans.optString("q2")} ${ans.optString("q3")} ${ans.optString("q4")} $q5Str"
+                    "${ans.optString("q2")} ${ans.optString("q3")} ${ans.optString("q4")} $q5Str $qLabel"
             )
             if (!hay.contains(sLow)) return false
         }
@@ -291,6 +311,10 @@ class SurveyDb(context: Context) : SQLiteOpenHelper(context, "opia_omr.db", null
     fun updateResponse(id: String, rawAnswers: JSONObject, batchName: String? = null): JSONObject? {
         val existing = getResponse(id) ?: return null
         val cleaned = SurveySchema.sanitizeAnswers(rawAnswers)
+        if (QualityAnalyzer.isConsentDeclined(cleaned)) {
+            writableDatabase.delete("responses", "id = ?", arrayOf(id))
+            return JSONObject().put("id", id).put("deleted", true).put("reason", "consent_declined")
+        }
         val sus = SurveySchema.computeSusScore(cleaned)
         val ped = SurveySchema.computePedagogicMean(cleaned)
         val consent = cleaned.optString("q1", "").ifBlank { "Belirtilmedi" }

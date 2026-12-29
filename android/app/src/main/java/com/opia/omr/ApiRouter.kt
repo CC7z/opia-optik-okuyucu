@@ -77,9 +77,10 @@ class ApiRouter(
                     consent = q("consent", "all"),
                     q2 = q("q2", ""),
                     q3 = q("q3", ""),
-                    q4 = q("q4", "")
+                    q4 = q("q4", ""),
+                    quality = "all"
                 )
-                StatsEngine.computeStats(items).toString()
+                StatsEngine.computeStats(items, q("quality", "exclude_random")).toString()
             }
 
             method == "GET" && path == "/api/responses" -> {
@@ -89,7 +90,8 @@ class ApiRouter(
                     q2 = q("q2", ""),
                     q3 = q("q3", ""),
                     q4 = q("q4", ""),
-                    search = q("search", "")
+                    search = q("search", ""),
+                    quality = q("quality", "all")
                 )
                 val slim = JSONArray()
                 for (r in items) {
@@ -98,6 +100,16 @@ class ApiRouter(
                     slim.put(copy)
                 }
                 JSONObject().put("total", items.size).put("items", slim).toString()
+            }
+
+            method == "POST" && path == "/api/responses/delete-flagged" -> {
+                val mode = q("mode", "random")
+                val all = db.listResponses(quality = "all")
+                val ids = all.filter { r ->
+                    val flg = r.optJSONObject("quality")?.optString("flag", "clean") ?: "clean"
+                    if (mode == "all_flagged") flg == "random" || flg == "suspicious" else flg == "random"
+                }.map { it.getString("id") }
+                JSONObject().put("deleted_count", db.bulkDelete(ids)).put("mode", mode).toString()
             }
 
             method == "POST" && path == "/api/responses/bulk-delete" -> {
@@ -141,28 +153,36 @@ class ApiRouter(
             return ExportPayload("opia_google_forms_ornek.csv", "text/csv", gforms.generateSampleCsvBytes())
         }
 
-        val items = db.listResponses(
+        val qMode = q("quality", "exclude_random")
+        val allItems = db.listResponses(
             source = q("source", "all"),
             consent = q("consent", "all"),
             q2 = q("q2", ""),
             q3 = q("q3", ""),
-            q4 = q("q4", "")
+            q4 = q("q4", ""),
+            quality = "all"
         )
         return when (path) {
             "/api/export/xlsx" -> ExportPayload(
                 "opia_anket_istatistikleri.xlsx",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                SurveyExporter.exportXlsxBytes(items)
+                SurveyExporter.exportXlsxBytes(allItems, qMode)
             )
-            "/api/export/csv" -> ExportPayload(
-                "opia_anket_yanitlari.csv",
-                "text/csv",
-                SurveyExporter.exportCsvBytes(items)
-            )
+            "/api/export/csv" -> {
+                val csvItems = db.listResponses(
+                    source = q("source", "all"),
+                    consent = q("consent", "all"),
+                    q2 = q("q2", ""),
+                    q3 = q("q3", ""),
+                    q4 = q("q4", ""),
+                    quality = qMode
+                )
+                ExportPayload("opia_anket_yanitlari.csv", "text/csv", SurveyExporter.exportCsvBytes(csvItems))
+            }
             "/api/export/json" -> ExportPayload(
                 "opia_anket_verileri.json",
                 "application/json",
-                SurveyExporter.exportJsonBytes(items)
+                SurveyExporter.exportJsonBytes(allItems, qMode)
             )
             else -> throw IllegalArgumentException("Desteklenmeyen indirme yolu: $path")
         }
@@ -245,8 +265,14 @@ class ApiRouter(
         val items = req.optJSONArray("items") ?: JSONArray()
         if (items.length() == 0) throw IllegalArgumentException("Kaydedilecek form bulunamadı.")
         val toInsert = mutableListOf<JSONObject>()
+        var rejectedDeclined = 0
         for (i in 0 until items.length()) {
             val it = items.getJSONObject(i)
+            val ans = it.optJSONObject("answers") ?: JSONObject()
+            if (QualityAnalyzer.isConsentDeclined(ans)) {
+                rejectedDeclined++
+                continue
+            }
             val scanId = it.getString("scan_id")
             val pending = db.getPendingScan(scanId)
             val warpedImg = pending?.optString("warped_image_url", "")?.ifBlank { null } ?: "/scans/${scanId}_warped.jpg"
@@ -264,13 +290,14 @@ class ApiRouter(
                     .put("batch_name", it.optString("batch_name", "").ifBlank { "Optik Tarama" })
                     .put("scan_id", scanId)
                     .put("warped_image", warpedImg)
-                    .put("answers", it.optJSONObject("answers") ?: JSONObject())
+                    .put("answers", ans)
                     .put("meta", meta)
             )
         }
-        val inserted = db.bulkCreate(toInsert)
+        val inserted = if (toInsert.isNotEmpty()) db.bulkCreate(toInsert) else emptyList()
         return JSONObject()
             .put("inserted_count", inserted.size)
+            .put("rejected_declined_count", rejectedDeclined)
             .put("responses", JSONArray(inserted))
             .toString()
     }

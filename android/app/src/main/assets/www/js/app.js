@@ -26,7 +26,7 @@ async function bootstrap() {
 
   initScanner(schema, onDataChanged);
   initGForms(schema, onDataChanged);
-  statsCtrl = initStats(schema);
+  statsCtrl = initStats(schema, onDataChanged);
   recordsCtrl = initRecords(schema, onDataChanged);
   recordsCtrl.refreshBadge();
 

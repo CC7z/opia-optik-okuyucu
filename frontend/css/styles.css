@@ -837,3 +837,91 @@ code {
   .modal { padding: 8px; }
 }
 
+/* Data Quality & Scientific Charts */
+.alert-strip {
+  padding: 9px 14px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  border-bottom: 1px solid var(--border);
+  font-weight: 500;
+}
+.alert-danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-bottom-color: #f3c6c2;
+}
+.alert-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-bottom-color: #eed4a3;
+}
+.alert-ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.chart-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.chart-card-head .sub-heading { margin: 0; }
+
+.quality-top-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.quality-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.q-stat-box {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  min-width: 112px;
+}
+.q-stat-box .q-stat-lbl { font-size: 10.5px; color: var(--ink-muted); font-weight: 600; text-transform: uppercase; }
+.q-stat-box .q-stat-val { font-family: var(--font-mono); font-size: 18px; font-weight: 700; margin-top: 2px; }
+.q-stat-box.st-ok .q-stat-val { color: var(--ok); }
+.q-stat-box.st-warn .q-stat-val { color: var(--warn); }
+.q-stat-box.st-danger .q-stat-val { color: var(--danger); }
+
+.reverse-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+  margin: 10px 0 16px;
+}
+.reverse-item-chip {
+  background: #FAF8F2;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--warn);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+.reverse-item-chip .rev-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+.reverse-item-chip .rev-desc { color: var(--ink-muted); font-size: 11.5px; line-height: 1.35; }
+.mt-md { margin-top: 12px; }
+.mt-lg { margin-top: 18px; }
+.mb-sm { margin-bottom: 8px; }
+
+

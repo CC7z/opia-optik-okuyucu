@@ -1,6 +1,8 @@
 /** Optik Okuma workspace: multi-file/PDF upload, batch queue, interactive SVG overlay, manual 4-corner modal. */
 
 import {
+  DECLINED_CONSENT,
+  analyzeQualityClient,
   apiFetch,
   classifyBoxesClient,
   computePedagogicMeanClient,
@@ -16,7 +18,7 @@ export function initScanner(schema, onDataChanged) {
     activeIdx: -1,
     zoom: 1,
     showOverlay: true,
-    threshold: schema.default_threshold ?? 0.16,
+    threshold: schema.default_threshold ?? 0.12,
     manualCorners: [],
     dragIdx: -1,
   };
@@ -55,6 +57,8 @@ export function initScanner(schema, onDataChanged) {
     alignMeta: document.getElementById('inspector-align-meta'),
     pedMean: document.getElementById('inspector-ped-mean'),
     susScore: document.getElementById('inspector-sus-score'),
+    consentAlert: document.getElementById('inspector-consent-alert'),
+    qualityAlert: document.getElementById('inspector-quality-alert'),
     statusPills: document.getElementById('inspector-status-pills'),
     questionsHost: document.getElementById('inspector-questions'),
     btnSaveCurrent: document.getElementById('btn-save-current'),
@@ -174,6 +178,9 @@ export function initScanner(schema, onDataChanged) {
     const low = vals.filter((v) => v.status === 'low_confidence').length;
     const conflict = vals.filter((v) => v.status === 'conflict').length;
     const empty = vals.filter((v) => v.status === 'empty').length;
+    const qInfo = analyzeQualityClient(scan.answers, schema);
+    const declined = scan.answers?.q1 === DECLINED_CONSENT;
+    scan.quality = qInfo;
     scan.summary = {
       total_questions: schema.total_questions,
       ok,
@@ -183,6 +190,10 @@ export function initScanner(schema, onDataChanged) {
       needs_review: low + conflict > 0 || (scan.alignment?.quality_pct ?? 100) < 40,
       sus_score: computeSusClient(scan.answers, schema),
       pedagogic_mean: computePedagogicMeanClient(scan.answers, schema),
+      consent_declined: declined,
+      quality_flag: qInfo.flag,
+      quality_label: qInfo.label,
+      risk_score: qInfo.risk_score,
     };
   }
 
@@ -192,14 +203,17 @@ export function initScanner(schema, onDataChanged) {
     if (total === 0) return;
 
     const savedN = state.queue.filter((s) => s.saved).length;
-    const reviewN = state.queue.filter((s) => !s.saved && s.summary.needs_review).length;
-    els.batchSummary.textContent = `${total} sayfa · ${savedN} kaydedildi · ${reviewN} kontrol bekliyor`;
+    const declinedN = state.queue.filter((s) => s.answers?.q1 === DECLINED_CONSENT).length;
+    const reviewN = state.queue.filter((s) => !s.saved && s.answers?.q1 !== DECLINED_CONSENT && s.summary.needs_review).length;
+    els.batchSummary.textContent = `${total} sayfa · ${savedN} kaydedildi · ${reviewN} kontrol bekliyor${declinedN ? ` · ${declinedN} katılmak istemiyor (silinecek)` : ''}`;
 
     els.queueStrip.innerHTML = state.queue
       .map((s, idx) => {
-        const cls = s.saved ? 'pill-ok' : s.summary.needs_review ? 'pill-warn' : 'pill-accent';
-        const txt = s.saved ? 'Kaydedildi' : s.summary.needs_review ? 'Kontrol' : 'Hazır';
-        const sus = s.summary.sus_score !== null ? `SUS ${s.summary.sus_score}` : `${s.summary.ok}/27`;
+        const isDecl = s.answers?.q1 === DECLINED_CONSENT;
+        const isRand = s.summary?.quality_flag === 'random';
+        const cls = isDecl ? 'pill-danger' : s.saved ? 'pill-ok' : isRand ? 'pill-danger' : s.summary.needs_review ? 'pill-warn' : 'pill-accent';
+        const txt = isDecl ? 'Reddedildi' : s.saved ? 'Kaydedildi' : isRand ? 'Rastgele!' : s.summary.needs_review ? 'Kontrol' : 'Hazır';
+        const sus = isDecl ? 'Oto-Sil' : s.summary.sus_score !== null ? `SUS ${s.summary.sus_score}` : `${s.summary.ok}/27`;
         return `
           <button type="button" class="queue-item ${idx === state.activeIdx ? 'active' : ''}" data-idx="${idx}">
             <div class="queue-item-name" title="${escapeHtml(s.source_file)}">${escapeHtml(s.source_file)}</div>
@@ -216,7 +230,7 @@ export function initScanner(schema, onDataChanged) {
         state.activeIdx = Number(btn.dataset.idx);
         const cur = currentScan();
         if (cur) {
-          state.threshold = cur.threshold ?? schema.default_threshold ?? 0.16;
+          state.threshold = cur.threshold ?? schema.default_threshold ?? 0.12;
           els.sliderThreshold.value = String(state.threshold);
           els.thresholdValue.textContent = Number(state.threshold).toFixed(2);
         }
@@ -338,6 +352,22 @@ export function initScanner(schema, onDataChanged) {
     recomputeSummary(scan);
     els.pedMean.textContent = scan.summary.pedagogic_mean !== null ? scan.summary.pedagogic_mean.toFixed(2) : '—';
     els.susScore.textContent = scan.summary.sus_score !== null ? scan.summary.sus_score.toFixed(1) : '—';
+
+    // Consent-declined auto-deletion alert
+    const isDeclined = Boolean(scan.summary.consent_declined);
+    els.consentAlert.classList.toggle('hidden', !isDeclined);
+    if (isDeclined) {
+      els.consentAlert.textContent = '⚠ "Hayır, katılmak istemiyorum." işaretlendi — bu form kaydedilmeyecek ve onaylandığında kuyruktan otomatik silinecektir.';
+    }
+
+    // Reverse-item careless / random quality alert
+    const qi = scan.quality || { flag: 'clean', reasons: [], risk_score: 0 };
+    const showQAlert = !isDeclined && (qi.flag === 'random' || qi.flag === 'suspicious');
+    els.qualityAlert.classList.toggle('hidden', !showQAlert);
+    if (showQAlert) {
+      els.qualityAlert.className = `alert-strip ${qi.flag === 'random' ? 'alert-danger' : 'alert-warn'}`;
+      els.qualityAlert.textContent = `${qi.flag === 'random' ? 'Rastgele / Tutarsız İşaretleme Tespit Edildi' : 'Şüpheli İşaretleme'} (Risk: ${qi.risk_score}/100): ${(qi.reasons || []).join(' ')}`;
+    }
 
     renderOverlay(scan);
 
@@ -604,9 +634,16 @@ export function initScanner(schema, onDataChanged) {
   els.btnSaveCurrent.addEventListener('click', async () => {
     const cur = currentScan();
     if (!cur) return;
+    if (cur.answers?.q1 === DECLINED_CONSENT) {
+      state.queue.splice(state.activeIdx, 1);
+      state.activeIdx = Math.min(state.activeIdx, state.queue.length - 1);
+      renderAll();
+      showToast('Katılmak istemiyorum işaretli form otomatik silindi.', 'warn');
+      return;
+    }
     els.btnSaveCurrent.disabled = true;
     try {
-      await apiFetch('/api/omr/commit', {
+      const res = await apiFetch('/api/omr/commit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -621,10 +658,17 @@ export function initScanner(schema, onDataChanged) {
           ],
         }),
       });
-      cur.saved = true;
-      renderAll();
-      onDataChanged();
-      showToast('Form istatistiklere kaydedildi.', 'ok');
+      if (res.rejected_declined_count > 0) {
+        state.queue.splice(state.activeIdx, 1);
+        state.activeIdx = Math.min(state.activeIdx, state.queue.length - 1);
+        renderAll();
+        showToast('Katılmak istemiyorum işaretli form otomatik silindi.', 'warn');
+      } else {
+        cur.saved = true;
+        renderAll();
+        onDataChanged();
+        showToast('Form istatistiklere kaydedildi.', 'ok');
+      }
     } catch (err) {
       showToast(err.message, 'error');
       els.btnSaveCurrent.disabled = false;
@@ -632,9 +676,19 @@ export function initScanner(schema, onDataChanged) {
   });
 
   els.btnSaveAllClean.addEventListener('click', async () => {
+    // Auto-purge any declined-consent forms sitting in queue first
+    const declinedBefore = state.queue.filter((s) => s.answers?.q1 === DECLINED_CONSENT).length;
+    if (declinedBefore > 0) {
+      state.queue = state.queue.filter((s) => s.answers?.q1 !== DECLINED_CONSENT);
+      state.activeIdx = state.queue.length ? Math.min(state.activeIdx, state.queue.length - 1) : -1;
+    }
     const clean = state.queue.filter((s) => !s.saved && !s.summary.needs_review);
     if (!clean.length) {
-      showToast('Kaydedilmemiş sorunsuz form bulunamadı.', 'warn');
+      renderAll();
+      showToast(
+        declinedBefore ? `${declinedBefore} katılmak istemeyen form silindi; kaydedilecek sorunsuz form kalmadı.` : 'Kaydedilmemiş sorunsuz form bulunamadı.',
+        'warn'
+      );
       return;
     }
     try {
@@ -653,7 +707,11 @@ export function initScanner(schema, onDataChanged) {
       clean.forEach((s) => { s.saved = true; });
       renderAll();
       onDataChanged();
-      showToast(`${res.inserted_count} form başarıyla kaydedildi.`, 'ok');
+      const rejTotal = declinedBefore + (res.rejected_declined_count || 0);
+      showToast(
+        `${res.inserted_count} form kaydedildi${rejTotal ? ` (${rejTotal} katılmak istemeyen otomatik silindi)` : ''}.`,
+        'ok'
+      );
     } catch (err) {
       showToast(err.message, 'error');
     }

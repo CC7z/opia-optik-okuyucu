@@ -11,11 +11,20 @@ android {
         applicationId = "com.opia.omr"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+    }
+
+    signingConfigs {
+        create("stable") {
+            storeFile = file("opia-release.keystore")
+            storePassword = "opia2204a"
+            keyAlias = "opia"
+            keyPassword = "opia2204a"
         }
     }
 
@@ -26,11 +35,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Sign release builds with debug key by default so APK installs directly on any device
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("stable")
         }
         debug {
             isDebuggable = true
+            signingConfig = signingConfigs.getByName("stable")
         }
     }
 

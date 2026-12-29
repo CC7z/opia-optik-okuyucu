@@ -271,6 +271,33 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+
+        @JavascriptInterface
+        fun downloadBase64(base64Data: String, filename: String, mimeType: String) {
+            executor.execute {
+                try {
+                    val bytes = android.util.Base64.decode(base64Data, android.util.Base64.DEFAULT)
+                    val dir = File(cacheDir, "exports").apply { mkdirs() }
+                    val fname = filename.ifBlank { "opia_grafik.png" }
+                    val outFile = File(dir, fname)
+                    FileOutputStream(outFile).use { it.write(bytes) }
+                    val uri = FileProvider.getUriForFile(this@MainActivity, "${packageName}.fileprovider", outFile)
+                    runOnUiThread {
+                        val share = Intent(Intent.ACTION_SEND).apply {
+                            type = mimeType.ifBlank { "image/png" }
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(Intent.EXTRA_SUBJECT, fname)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(Intent.createChooser(share, "$fname paylaş veya kaydet"))
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        Toast.makeText(this@MainActivity, "Grafik kaydetme hatası: ${e.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
     }
 
     override fun onDestroy() {
