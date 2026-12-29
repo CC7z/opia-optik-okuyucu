@@ -1,0 +1,2534 @@
+{
+  "canonical_w": 1400,
+  "canonical_h": 1980,
+  "checkbox_side_est": 18,
+  "tables": {
+    "table1": {
+      "rect": [
+        89,
+        420,
+        1308,
+        635
+      ],
+      "h_lines": [
+        420,
+        476,
+        508,
+        540,
+        587,
+        635
+      ],
+      "v_lines": [
+        89,
+        472,
+        1308
+      ]
+    },
+    "table2": {
+      "rect": [
+        91,
+        705,
+        1311,
+        1381
+      ],
+      "h_lines": [
+        705,
+        733,
+        759,
+        806,
+        853,
+        900,
+        925,
+        971,
+        1018,
+        1065,
+        1089,
+        1137,
+        1184,
+        1230,
+        1256,
+        1302,
+        1349,
+        1381
+      ],
+      "likert_v_lines": [
+        1066,
+        1115,
+        1164,
+        1213,
+        1262,
+        1311
+      ],
+      "item_row_indices": [
+        2,
+        3,
+        4,
+        6,
+        7,
+        8,
+        10,
+        11,
+        12,
+        14,
+        15,
+        16
+      ]
+    },
+    "table3": {
+      "rect": [
+        88,
+        1425,
+        1309,
+        1808
+      ],
+      "h_lines": [
+        1425,
+        1452,
+        1486,
+        1519,
+        1552,
+        1599,
+        1647,
+        1679,
+        1711,
+        1743,
+        1776,
+        1808
+      ],
+      "likert_v_lines": [
+        1068,
+        1115,
+        1163,
+        1211,
+        1260,
+        1309
+      ],
+      "item_row_indices": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ]
+    }
+  },
+  "checkboxes": [
+    {
+      "id": "q1_0",
+      "question_id": "q1",
+      "section": 1,
+      "option_index": 0,
+      "option_value": "Evet, onaylıyorum.",
+      "x": 478,
+      "y": 442,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        472,
+        420,
+        1308,
+        476
+      ],
+      "match_score": 0.556
+    },
+    {
+      "id": "q1_1",
+      "question_id": "q1",
+      "section": 1,
+      "option_index": 1,
+      "option_value": "Hayır, katılmak istemiyorum.",
+      "x": 664,
+      "y": 443,
+      "w": 17,
+      "h": 18,
+      "cell_rect": [
+        472,
+        420,
+        1308,
+        476
+      ],
+      "match_score": 0.54
+    },
+    {
+      "id": "q2_0",
+      "question_id": "q2",
+      "section": 1,
+      "option_index": 0,
+      "option_value": "Devlet Fen Lisesi",
+      "x": 479,
+      "y": 482,
+      "w": 17,
+      "h": 19,
+      "cell_rect": [
+        472,
+        476,
+        1308,
+        508
+      ],
+      "match_score": 0.676
+    },
+    {
+      "id": "q2_1",
+      "question_id": "q2",
+      "section": 1,
+      "option_index": 1,
+      "option_value": "Özel Ortaokul",
+      "x": 650,
+      "y": 483,
+      "w": 16,
+      "h": 20,
+      "cell_rect": [
+        472,
+        476,
+        1308,
+        508
+      ],
+      "match_score": 0.536
+    },
+    {
+      "id": "q2_2",
+      "question_id": "q2",
+      "section": 1,
+      "option_index": 2,
+      "option_value": "Özel Lise",
+      "x": 794,
+      "y": 480,
+      "w": 15,
+      "h": 20,
+      "cell_rect": [
+        472,
+        476,
+        1308,
+        508
+      ],
+      "match_score": 0.477
+    },
+    {
+      "id": "q2_3",
+      "question_id": "q2",
+      "section": 1,
+      "option_index": 3,
+      "option_value": "Özel Öğretim Kursu",
+      "x": 906,
+      "y": 480,
+      "w": 17,
+      "h": 19,
+      "cell_rect": [
+        472,
+        476,
+        1308,
+        508
+      ],
+      "match_score": 0.563
+    },
+    {
+      "id": "q3_0",
+      "question_id": "q3",
+      "section": 1,
+      "option_index": 0,
+      "option_value": "5.",
+      "x": 478,
+      "y": 514,
+      "w": 17,
+      "h": 19,
+      "cell_rect": [
+        472,
+        508,
+        1308,
+        540
+      ],
+      "match_score": 0.605
+    },
+    {
+      "id": "q3_1",
+      "question_id": "q3",
+      "section": 1,
+      "option_index": 1,
+      "option_value": "6.",
+      "x": 528,
+      "y": 514,
+      "w": 17,
+      "h": 20,
+      "cell_rect": [
+        472,
+        508,
+        1308,
+        540
+      ],
+      "match_score": 0.658
+    },
+    {
+      "id": "q3_2",
+      "question_id": "q3",
+      "section": 1,
+      "option_index": 2,
+      "option_value": "7.",
+      "x": 578,
+      "y": 515,
+      "w": 16,
+      "h": 19,
+      "cell_rect": [
+        472,
+        508,
+        1308,
+        540
+      ],
+      "match_score": 0.657
+    },
+    {
+      "id": "q3_3",
+      "question_id": "q3",
+      "section": 1,
+      "option_index": 3,
+      "option_value": "8.",
+      "x": 627,
+      "y": 514,
+      "w": 17,
+      "h": 20,
+      "cell_rect": [
+        472,
+        508,
+        1308,
+        540
+      ],
+      "match_score": 0.634
+    },
+    {
+      "id": "q3_4",
+      "question_id": "q3",
+      "section": 1,
+      "option_index": 4,
+      "option_value": "9.",
+      "x": 676,
+      "y": 514,
+      "w": 17,
+      "h": 19,
+      "cell_rect": [
+        472,
+        508,
+        1308,
+        540
+      ],
+      "match_score": 0.623
+    },
+    {
+      "id": "q3_5",
+      "question_id": "q3",
+      "section": 1,
+      "option_index": 5,
+      "option_value": "10.",
+      "x": 725,
+      "y": 513,
+      "w": 16,
+      "h": 20,
+      "cell_rect": [
+        472,
+        508,
+        1308,
+        540
+      ],
+      "match_score": 0.531
+    },
+    {
+      "id": "q3_6",
+      "question_id": "q3",
+      "section": 1,
+      "option_index": 6,
+      "option_value": "11.",
+      "x": 783,
+      "y": 513,
+      "w": 16,
+      "h": 19,
+      "cell_rect": [
+        472,
+        508,
+        1308,
+        540
+      ],
+      "match_score": 0.558
+    },
+    {
+      "id": "q3_7",
+      "question_id": "q3",
+      "section": 1,
+      "option_index": 7,
+      "option_value": "12.",
+      "x": 841,
+      "y": 512,
+      "w": 17,
+      "h": 19,
+      "cell_rect": [
+        472,
+        508,
+        1308,
+        540
+      ],
+      "match_score": 0.628
+    },
+    {
+      "id": "q3_8",
+      "question_id": "q3",
+      "section": 1,
+      "option_index": 8,
+      "option_value": "Mezun (Özel Öğretim Kursu)",
+      "x": 900,
+      "y": 513,
+      "w": 17,
+      "h": 18,
+      "cell_rect": [
+        472,
+        508,
+        1308,
+        540
+      ],
+      "match_score": 0.68
+    },
+    {
+      "id": "q4_0",
+      "question_id": "q4",
+      "section": 1,
+      "option_index": 0,
+      "option_value": "Fizik",
+      "x": 478,
+      "y": 554,
+      "w": 17,
+      "h": 18,
+      "cell_rect": [
+        472,
+        540,
+        1308,
+        587
+      ],
+      "match_score": 0.611
+    },
+    {
+      "id": "q4_1",
+      "question_id": "q4",
+      "section": 1,
+      "option_index": 1,
+      "option_value": "Kimya",
+      "x": 562,
+      "y": 553,
+      "w": 17,
+      "h": 20,
+      "cell_rect": [
+        472,
+        540,
+        1308,
+        587
+      ],
+      "match_score": 0.639
+    },
+    {
+      "id": "q4_2",
+      "question_id": "q4",
+      "section": 1,
+      "option_index": 2,
+      "option_value": "Biyoloji",
+      "x": 656,
+      "y": 554,
+      "w": 17,
+      "h": 19,
+      "cell_rect": [
+        472,
+        540,
+        1308,
+        587
+      ],
+      "match_score": 0.622
+    },
+    {
+      "id": "q4_3",
+      "question_id": "q4",
+      "section": 1,
+      "option_index": 3,
+      "option_value": "Matematik / Geometri",
+      "x": 757,
+      "y": 552,
+      "w": 17,
+      "h": 20,
+      "cell_rect": [
+        472,
+        540,
+        1308,
+        587
+      ],
+      "match_score": 0.576
+    },
+    {
+      "id": "q5_0",
+      "question_id": "q5",
+      "section": 1,
+      "option_index": 0,
+      "option_value": "PhET",
+      "x": 478,
+      "y": 601,
+      "w": 16,
+      "h": 18,
+      "cell_rect": [
+        472,
+        587,
+        1308,
+        635
+      ],
+      "match_score": 0.633
+    },
+    {
+      "id": "q5_1",
+      "question_id": "q5",
+      "section": 1,
+      "option_index": 1,
+      "option_value": "GeoGebra",
+      "x": 560,
+      "y": 601,
+      "w": 17,
+      "h": 19,
+      "cell_rect": [
+        472,
+        587,
+        1308,
+        635
+      ],
+      "match_score": 0.692
+    },
+    {
+      "id": "q5_2",
+      "question_id": "q5",
+      "section": 1,
+      "option_index": 2,
+      "option_value": "Desmos",
+      "x": 676,
+      "y": 601,
+      "w": 16,
+      "h": 19,
+      "cell_rect": [
+        472,
+        587,
+        1308,
+        635
+      ],
+      "match_score": 0.591
+    },
+    {
+      "id": "q5_3",
+      "question_id": "q5",
+      "section": 1,
+      "option_index": 3,
+      "option_value": "EBA / OGM Materyal",
+      "x": 776,
+      "y": 600,
+      "w": 15,
+      "h": 19,
+      "cell_rect": [
+        472,
+        587,
+        1308,
+        635
+      ],
+      "match_score": 0.445
+    },
+    {
+      "id": "q5_4",
+      "question_id": "q5",
+      "section": 1,
+      "option_index": 4,
+      "option_value": "Daha önce kullanmadım",
+      "x": 969,
+      "y": 600,
+      "w": 17,
+      "h": 18,
+      "cell_rect": [
+        472,
+        587,
+        1308,
+        635
+      ],
+      "match_score": 0.768
+    },
+    {
+      "id": "p1_0",
+      "question_id": "p1",
+      "section": 2,
+      "option_index": 0,
+      "option_value": 1,
+      "x": 1086,
+      "y": 772,
+      "w": 17,
+      "h": 18,
+      "cell_rect": [
+        1066,
+        759,
+        1115,
+        806
+      ],
+      "match_score": 0.395
+    },
+    {
+      "id": "p1_1",
+      "question_id": "p1",
+      "section": 2,
+      "option_index": 1,
+      "option_value": 2,
+      "x": 1133,
+      "y": 772,
+      "w": 18,
+      "h": 18,
+      "cell_rect": [
+        1115,
+        759,
+        1164,
+        806
+      ],
+      "match_score": 0.356
+    },
+    {
+      "id": "p1_2",
+      "question_id": "p1",
+      "section": 2,
+      "option_index": 2,
+      "option_value": 3,
+      "x": 1181,
+      "y": 773,
+      "w": 17,
+      "h": 19,
+      "cell_rect": [
+        1164,
+        759,
+        1213,
+        806
+      ],
+      "match_score": 0.346
+    },
+    {
+      "id": "p1_3",
+      "question_id": "p1",
+      "section": 2,
+      "option_index": 3,
+      "option_value": 4,
+      "x": 1229,
+      "y": 774,
+      "w": 20,
+      "h": 18,
+      "cell_rect": [
+        1213,
+        759,
+        1262,
+        806
+      ],
+      "match_score": 0.412
+    },
+    {
+      "id": "p1_4",
+      "question_id": "p1",
+      "section": 2,
+      "option_index": 4,
+      "option_value": 5,
+      "x": 1277,
+      "y": 774,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1262,
+        759,
+        1311,
+        806
+      ],
+      "match_score": 0.371
+    },
+    {
+      "id": "p2_0",
+      "question_id": "p2",
+      "section": 2,
+      "option_index": 0,
+      "option_value": 1,
+      "x": 1086,
+      "y": 819,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1066,
+        806,
+        1115,
+        853
+      ],
+      "match_score": 0.466
+    },
+    {
+      "id": "p2_1",
+      "question_id": "p2",
+      "section": 2,
+      "option_index": 1,
+      "option_value": 2,
+      "x": 1133,
+      "y": 819,
+      "w": 19,
+      "h": 18,
+      "cell_rect": [
+        1115,
+        806,
+        1164,
+        853
+      ],
+      "match_score": 0.364
+    },
+    {
+      "id": "p2_2",
+      "question_id": "p2",
+      "section": 2,
+      "option_index": 2,
+      "option_value": 3,
+      "x": 1181,
+      "y": 819,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1164,
+        806,
+        1213,
+        853
+      ],
+      "match_score": 0.452
+    },
+    {
+      "id": "p2_3",
+      "question_id": "p2",
+      "section": 2,
+      "option_index": 3,
+      "option_value": 4,
+      "x": 1229,
+      "y": 820,
+      "w": 20,
+      "h": 19,
+      "cell_rect": [
+        1213,
+        806,
+        1262,
+        853
+      ],
+      "match_score": 0.46
+    },
+    {
+      "id": "p2_4",
+      "question_id": "p2",
+      "section": 2,
+      "option_index": 4,
+      "option_value": 5,
+      "x": 1277,
+      "y": 821,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1262,
+        806,
+        1311,
+        853
+      ],
+      "match_score": 0.398
+    },
+    {
+      "id": "p3_0",
+      "question_id": "p3",
+      "section": 2,
+      "option_index": 0,
+      "option_value": 1,
+      "x": 1085,
+      "y": 866,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1066,
+        853,
+        1115,
+        900
+      ],
+      "match_score": 0.435
+    },
+    {
+      "id": "p3_1",
+      "question_id": "p3",
+      "section": 2,
+      "option_index": 1,
+      "option_value": 2,
+      "x": 1133,
+      "y": 866,
+      "w": 19,
+      "h": 18,
+      "cell_rect": [
+        1115,
+        853,
+        1164,
+        900
+      ],
+      "match_score": 0.423
+    },
+    {
+      "id": "p3_2",
+      "question_id": "p3",
+      "section": 2,
+      "option_index": 2,
+      "option_value": 3,
+      "x": 1181,
+      "y": 867,
+      "w": 19,
+      "h": 18,
+      "cell_rect": [
+        1164,
+        853,
+        1213,
+        900
+      ],
+      "match_score": 0.379
+    },
+    {
+      "id": "p3_3",
+      "question_id": "p3",
+      "section": 2,
+      "option_index": 3,
+      "option_value": 4,
+      "x": 1229,
+      "y": 867,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1213,
+        853,
+        1262,
+        900
+      ],
+      "match_score": 0.476
+    },
+    {
+      "id": "p3_4",
+      "question_id": "p3",
+      "section": 2,
+      "option_index": 4,
+      "option_value": 5,
+      "x": 1277,
+      "y": 868,
+      "w": 20,
+      "h": 18,
+      "cell_rect": [
+        1262,
+        853,
+        1311,
+        900
+      ],
+      "match_score": 0.387
+    },
+    {
+      "id": "p4_0",
+      "question_id": "p4",
+      "section": 2,
+      "option_index": 0,
+      "option_value": 1,
+      "x": 1085,
+      "y": 939,
+      "w": 19,
+      "h": 18,
+      "cell_rect": [
+        1066,
+        925,
+        1115,
+        971
+      ],
+      "match_score": 0.447
+    },
+    {
+      "id": "p4_1",
+      "question_id": "p4",
+      "section": 2,
+      "option_index": 1,
+      "option_value": 2,
+      "x": 1133,
+      "y": 938,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1115,
+        925,
+        1164,
+        971
+      ],
+      "match_score": 0.487
+    },
+    {
+      "id": "p4_2",
+      "question_id": "p4",
+      "section": 2,
+      "option_index": 2,
+      "option_value": 3,
+      "x": 1181,
+      "y": 939,
+      "w": 20,
+      "h": 19,
+      "cell_rect": [
+        1164,
+        925,
+        1213,
+        971
+      ],
+      "match_score": 0.562
+    },
+    {
+      "id": "p4_3",
+      "question_id": "p4",
+      "section": 2,
+      "option_index": 3,
+      "option_value": 4,
+      "x": 1229,
+      "y": 939,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1213,
+        925,
+        1262,
+        971
+      ],
+      "match_score": 0.514
+    },
+    {
+      "id": "p4_4",
+      "question_id": "p4",
+      "section": 2,
+      "option_index": 4,
+      "option_value": 5,
+      "x": 1278,
+      "y": 940,
+      "w": 20,
+      "h": 18,
+      "cell_rect": [
+        1262,
+        925,
+        1311,
+        971
+      ],
+      "match_score": 0.492
+    },
+    {
+      "id": "p5_0",
+      "question_id": "p5",
+      "section": 2,
+      "option_index": 0,
+      "option_value": 1,
+      "x": 1085,
+      "y": 985,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1066,
+        971,
+        1115,
+        1018
+      ],
+      "match_score": 0.359
+    },
+    {
+      "id": "p5_1",
+      "question_id": "p5",
+      "section": 2,
+      "option_index": 1,
+      "option_value": 2,
+      "x": 1133,
+      "y": 986,
+      "w": 17,
+      "h": 18,
+      "cell_rect": [
+        1115,
+        971,
+        1164,
+        1018
+      ],
+      "match_score": 0.341
+    },
+    {
+      "id": "p5_2",
+      "question_id": "p5",
+      "section": 2,
+      "option_index": 2,
+      "option_value": 3,
+      "x": 1181,
+      "y": 986,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1164,
+        971,
+        1213,
+        1018
+      ],
+      "match_score": 0.418
+    },
+    {
+      "id": "p5_3",
+      "question_id": "p5",
+      "section": 2,
+      "option_index": 3,
+      "option_value": 4,
+      "x": 1229,
+      "y": 986,
+      "w": 21,
+      "h": 19,
+      "cell_rect": [
+        1213,
+        971,
+        1262,
+        1018
+      ],
+      "match_score": 0.404
+    },
+    {
+      "id": "p5_4",
+      "question_id": "p5",
+      "section": 2,
+      "option_index": 4,
+      "option_value": 5,
+      "x": 1278,
+      "y": 987,
+      "w": 18,
+      "h": 18,
+      "cell_rect": [
+        1262,
+        971,
+        1311,
+        1018
+      ],
+      "match_score": 0.348
+    },
+    {
+      "id": "p6_0",
+      "question_id": "p6",
+      "section": 2,
+      "option_index": 0,
+      "option_value": 1,
+      "x": 1085,
+      "y": 1032,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1066,
+        1018,
+        1115,
+        1065
+      ],
+      "match_score": 0.457
+    },
+    {
+      "id": "p6_1",
+      "question_id": "p6",
+      "section": 2,
+      "option_index": 1,
+      "option_value": 2,
+      "x": 1133,
+      "y": 1032,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1115,
+        1018,
+        1164,
+        1065
+      ],
+      "match_score": 0.465
+    },
+    {
+      "id": "p6_2",
+      "question_id": "p6",
+      "section": 2,
+      "option_index": 2,
+      "option_value": 3,
+      "x": 1181,
+      "y": 1033,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1164,
+        1018,
+        1213,
+        1065
+      ],
+      "match_score": 0.44
+    },
+    {
+      "id": "p6_3",
+      "question_id": "p6",
+      "section": 2,
+      "option_index": 3,
+      "option_value": 4,
+      "x": 1229,
+      "y": 1033,
+      "w": 20,
+      "h": 19,
+      "cell_rect": [
+        1213,
+        1018,
+        1262,
+        1065
+      ],
+      "match_score": 0.479
+    },
+    {
+      "id": "p6_4",
+      "question_id": "p6",
+      "section": 2,
+      "option_index": 4,
+      "option_value": 5,
+      "x": 1278,
+      "y": 1033,
+      "w": 21,
+      "h": 19,
+      "cell_rect": [
+        1262,
+        1018,
+        1311,
+        1065
+      ],
+      "match_score": 0.485
+    },
+    {
+      "id": "p7_0",
+      "question_id": "p7",
+      "section": 2,
+      "option_index": 0,
+      "option_value": 1,
+      "x": 1085,
+      "y": 1104,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1066,
+        1089,
+        1115,
+        1137
+      ],
+      "match_score": 0.481
+    },
+    {
+      "id": "p7_1",
+      "question_id": "p7",
+      "section": 2,
+      "option_index": 1,
+      "option_value": 2,
+      "x": 1133,
+      "y": 1104,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1115,
+        1089,
+        1164,
+        1137
+      ],
+      "match_score": 0.511
+    },
+    {
+      "id": "p7_2",
+      "question_id": "p7",
+      "section": 2,
+      "option_index": 2,
+      "option_value": 3,
+      "x": 1181,
+      "y": 1104,
+      "w": 20,
+      "h": 19,
+      "cell_rect": [
+        1164,
+        1089,
+        1213,
+        1137
+      ],
+      "match_score": 0.414
+    },
+    {
+      "id": "p7_3",
+      "question_id": "p7",
+      "section": 2,
+      "option_index": 3,
+      "option_value": 4,
+      "x": 1229,
+      "y": 1105,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1213,
+        1089,
+        1262,
+        1137
+      ],
+      "match_score": 0.42
+    },
+    {
+      "id": "p7_4",
+      "question_id": "p7",
+      "section": 2,
+      "option_index": 4,
+      "option_value": 5,
+      "x": 1278,
+      "y": 1105,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1262,
+        1089,
+        1311,
+        1137
+      ],
+      "match_score": 0.491
+    },
+    {
+      "id": "p8_0",
+      "question_id": "p8",
+      "section": 2,
+      "option_index": 0,
+      "option_value": 1,
+      "x": 1085,
+      "y": 1150,
+      "w": 18,
+      "h": 20,
+      "cell_rect": [
+        1066,
+        1137,
+        1115,
+        1184
+      ],
+      "match_score": 0.475
+    },
+    {
+      "id": "p8_1",
+      "question_id": "p8",
+      "section": 2,
+      "option_index": 1,
+      "option_value": 2,
+      "x": 1133,
+      "y": 1150,
+      "w": 18,
+      "h": 20,
+      "cell_rect": [
+        1115,
+        1137,
+        1164,
+        1184
+      ],
+      "match_score": 0.488
+    },
+    {
+      "id": "p8_2",
+      "question_id": "p8",
+      "section": 2,
+      "option_index": 2,
+      "option_value": 3,
+      "x": 1181,
+      "y": 1151,
+      "w": 20,
+      "h": 20,
+      "cell_rect": [
+        1164,
+        1137,
+        1213,
+        1184
+      ],
+      "match_score": 0.403
+    },
+    {
+      "id": "p8_3",
+      "question_id": "p8",
+      "section": 2,
+      "option_index": 3,
+      "option_value": 4,
+      "x": 1229,
+      "y": 1152,
+      "w": 20,
+      "h": 19,
+      "cell_rect": [
+        1213,
+        1137,
+        1262,
+        1184
+      ],
+      "match_score": 0.428
+    },
+    {
+      "id": "p8_4",
+      "question_id": "p8",
+      "section": 2,
+      "option_index": 4,
+      "option_value": 5,
+      "x": 1278,
+      "y": 1152,
+      "w": 19,
+      "h": 18,
+      "cell_rect": [
+        1262,
+        1137,
+        1311,
+        1184
+      ],
+      "match_score": 0.468
+    },
+    {
+      "id": "p9_0",
+      "question_id": "p9",
+      "section": 2,
+      "option_index": 0,
+      "option_value": 1,
+      "x": 1085,
+      "y": 1197,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1066,
+        1184,
+        1115,
+        1230
+      ],
+      "match_score": 0.449
+    },
+    {
+      "id": "p9_1",
+      "question_id": "p9",
+      "section": 2,
+      "option_index": 1,
+      "option_value": 2,
+      "x": 1133,
+      "y": 1197,
+      "w": 18,
+      "h": 20,
+      "cell_rect": [
+        1115,
+        1184,
+        1164,
+        1230
+      ],
+      "match_score": 0.419
+    },
+    {
+      "id": "p9_2",
+      "question_id": "p9",
+      "section": 2,
+      "option_index": 2,
+      "option_value": 3,
+      "x": 1180,
+      "y": 1198,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1164,
+        1184,
+        1213,
+        1230
+      ],
+      "match_score": 0.383
+    },
+    {
+      "id": "p9_3",
+      "question_id": "p9",
+      "section": 2,
+      "option_index": 3,
+      "option_value": 4,
+      "x": 1228,
+      "y": 1198,
+      "w": 20,
+      "h": 19,
+      "cell_rect": [
+        1213,
+        1184,
+        1262,
+        1230
+      ],
+      "match_score": 0.421
+    },
+    {
+      "id": "p9_4",
+      "question_id": "p9",
+      "section": 2,
+      "option_index": 4,
+      "option_value": 5,
+      "x": 1278,
+      "y": 1198,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1262,
+        1184,
+        1311,
+        1230
+      ],
+      "match_score": 0.437
+    },
+    {
+      "id": "p10_0",
+      "question_id": "p10",
+      "section": 2,
+      "option_index": 0,
+      "option_value": 1,
+      "x": 1084,
+      "y": 1269,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1066,
+        1256,
+        1115,
+        1302
+      ],
+      "match_score": 0.353
+    },
+    {
+      "id": "p10_1",
+      "question_id": "p10",
+      "section": 2,
+      "option_index": 1,
+      "option_value": 2,
+      "x": 1132,
+      "y": 1269,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1115,
+        1256,
+        1164,
+        1302
+      ],
+      "match_score": 0.393
+    },
+    {
+      "id": "p10_2",
+      "question_id": "p10",
+      "section": 2,
+      "option_index": 2,
+      "option_value": 3,
+      "x": 1180,
+      "y": 1270,
+      "w": 19,
+      "h": 18,
+      "cell_rect": [
+        1164,
+        1256,
+        1213,
+        1302
+      ],
+      "match_score": 0.37
+    },
+    {
+      "id": "p10_3",
+      "question_id": "p10",
+      "section": 2,
+      "option_index": 3,
+      "option_value": 4,
+      "x": 1228,
+      "y": 1270,
+      "w": 20,
+      "h": 19,
+      "cell_rect": [
+        1213,
+        1256,
+        1262,
+        1302
+      ],
+      "match_score": 0.446
+    },
+    {
+      "id": "p10_4",
+      "question_id": "p10",
+      "section": 2,
+      "option_index": 4,
+      "option_value": 5,
+      "x": 1278,
+      "y": 1271,
+      "w": 19,
+      "h": 18,
+      "cell_rect": [
+        1262,
+        1256,
+        1311,
+        1302
+      ],
+      "match_score": 0.412
+    },
+    {
+      "id": "p11_0",
+      "question_id": "p11",
+      "section": 2,
+      "option_index": 0,
+      "option_value": 1,
+      "x": 1085,
+      "y": 1315,
+      "w": 17,
+      "h": 19,
+      "cell_rect": [
+        1066,
+        1302,
+        1115,
+        1349
+      ],
+      "match_score": 0.423
+    },
+    {
+      "id": "p11_1",
+      "question_id": "p11",
+      "section": 2,
+      "option_index": 1,
+      "option_value": 2,
+      "x": 1132,
+      "y": 1315,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1115,
+        1302,
+        1164,
+        1349
+      ],
+      "match_score": 0.475
+    },
+    {
+      "id": "p11_2",
+      "question_id": "p11",
+      "section": 2,
+      "option_index": 2,
+      "option_value": 3,
+      "x": 1180,
+      "y": 1317,
+      "w": 18,
+      "h": 17,
+      "cell_rect": [
+        1164,
+        1302,
+        1213,
+        1349
+      ],
+      "match_score": 0.38
+    },
+    {
+      "id": "p11_3",
+      "question_id": "p11",
+      "section": 2,
+      "option_index": 3,
+      "option_value": 4,
+      "x": 1228,
+      "y": 1317,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1213,
+        1302,
+        1262,
+        1349
+      ],
+      "match_score": 0.534
+    },
+    {
+      "id": "p11_4",
+      "question_id": "p11",
+      "section": 2,
+      "option_index": 4,
+      "option_value": 5,
+      "x": 1278,
+      "y": 1317,
+      "w": 19,
+      "h": 18,
+      "cell_rect": [
+        1262,
+        1302,
+        1311,
+        1349
+      ],
+      "match_score": 0.43
+    },
+    {
+      "id": "p12_0",
+      "question_id": "p12",
+      "section": 2,
+      "option_index": 0,
+      "option_value": 1,
+      "x": 1085,
+      "y": 1354,
+      "w": 17,
+      "h": 19,
+      "cell_rect": [
+        1066,
+        1349,
+        1115,
+        1381
+      ],
+      "match_score": 0.457
+    },
+    {
+      "id": "p12_1",
+      "question_id": "p12",
+      "section": 2,
+      "option_index": 1,
+      "option_value": 2,
+      "x": 1132,
+      "y": 1354,
+      "w": 18,
+      "h": 14,
+      "cell_rect": [
+        1115,
+        1349,
+        1164,
+        1381
+      ],
+      "match_score": 0.41
+    },
+    {
+      "id": "p12_2",
+      "question_id": "p12",
+      "section": 2,
+      "option_index": 2,
+      "option_value": 3,
+      "x": 1180,
+      "y": 1355,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1164,
+        1349,
+        1213,
+        1381
+      ],
+      "match_score": 0.381
+    },
+    {
+      "id": "p12_3",
+      "question_id": "p12",
+      "section": 2,
+      "option_index": 3,
+      "option_value": 4,
+      "x": 1228,
+      "y": 1355,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1213,
+        1349,
+        1262,
+        1381
+      ],
+      "match_score": 0.478
+    },
+    {
+      "id": "p12_4",
+      "question_id": "p12",
+      "section": 2,
+      "option_index": 4,
+      "option_value": 5,
+      "x": 1277,
+      "y": 1356,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1262,
+        1349,
+        1311,
+        1381
+      ],
+      "match_score": 0.47
+    },
+    {
+      "id": "s1_0",
+      "question_id": "s1",
+      "section": 3,
+      "option_index": 0,
+      "option_value": 1,
+      "x": 1084,
+      "y": 1460,
+      "w": 18,
+      "h": 20,
+      "cell_rect": [
+        1068,
+        1452,
+        1115,
+        1486
+      ],
+      "match_score": 0.455
+    },
+    {
+      "id": "s1_1",
+      "question_id": "s1",
+      "section": 3,
+      "option_index": 1,
+      "option_value": 2,
+      "x": 1131,
+      "y": 1461,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1115,
+        1452,
+        1163,
+        1486
+      ],
+      "match_score": 0.45
+    },
+    {
+      "id": "s1_2",
+      "question_id": "s1",
+      "section": 3,
+      "option_index": 2,
+      "option_value": 3,
+      "x": 1179,
+      "y": 1461,
+      "w": 18,
+      "h": 20,
+      "cell_rect": [
+        1163,
+        1452,
+        1211,
+        1486
+      ],
+      "match_score": 0.44
+    },
+    {
+      "id": "s1_3",
+      "question_id": "s1",
+      "section": 3,
+      "option_index": 3,
+      "option_value": 4,
+      "x": 1228,
+      "y": 1461,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1211,
+        1452,
+        1260,
+        1486
+      ],
+      "match_score": 0.498
+    },
+    {
+      "id": "s1_4",
+      "question_id": "s1",
+      "section": 3,
+      "option_index": 4,
+      "option_value": 5,
+      "x": 1278,
+      "y": 1462,
+      "w": 18,
+      "h": 18,
+      "cell_rect": [
+        1260,
+        1452,
+        1309,
+        1486
+      ],
+      "match_score": 0.446
+    },
+    {
+      "id": "s2_0",
+      "question_id": "s2",
+      "section": 3,
+      "option_index": 0,
+      "option_value": 1,
+      "x": 1084,
+      "y": 1494,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1068,
+        1486,
+        1115,
+        1519
+      ],
+      "match_score": 0.44
+    },
+    {
+      "id": "s2_1",
+      "question_id": "s2",
+      "section": 3,
+      "option_index": 1,
+      "option_value": 2,
+      "x": 1131,
+      "y": 1494,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1115,
+        1486,
+        1163,
+        1519
+      ],
+      "match_score": 0.425
+    },
+    {
+      "id": "s2_2",
+      "question_id": "s2",
+      "section": 3,
+      "option_index": 2,
+      "option_value": 3,
+      "x": 1179,
+      "y": 1494,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1163,
+        1486,
+        1211,
+        1519
+      ],
+      "match_score": 0.397
+    },
+    {
+      "id": "s2_3",
+      "question_id": "s2",
+      "section": 3,
+      "option_index": 3,
+      "option_value": 4,
+      "x": 1228,
+      "y": 1494,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1211,
+        1486,
+        1260,
+        1519
+      ],
+      "match_score": 0.53
+    },
+    {
+      "id": "s2_4",
+      "question_id": "s2",
+      "section": 3,
+      "option_index": 4,
+      "option_value": 5,
+      "x": 1277,
+      "y": 1494,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1260,
+        1486,
+        1309,
+        1519
+      ],
+      "match_score": 0.439
+    },
+    {
+      "id": "s3_0",
+      "question_id": "s3",
+      "section": 3,
+      "option_index": 0,
+      "option_value": 1,
+      "x": 1084,
+      "y": 1526,
+      "w": 18,
+      "h": 20,
+      "cell_rect": [
+        1068,
+        1519,
+        1115,
+        1552
+      ],
+      "match_score": 0.397
+    },
+    {
+      "id": "s3_1",
+      "question_id": "s3",
+      "section": 3,
+      "option_index": 1,
+      "option_value": 2,
+      "x": 1131,
+      "y": 1526,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1115,
+        1519,
+        1163,
+        1552
+      ],
+      "match_score": 0.429
+    },
+    {
+      "id": "s3_2",
+      "question_id": "s3",
+      "section": 3,
+      "option_index": 2,
+      "option_value": 3,
+      "x": 1179,
+      "y": 1526,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1163,
+        1519,
+        1211,
+        1552
+      ],
+      "match_score": 0.428
+    },
+    {
+      "id": "s3_3",
+      "question_id": "s3",
+      "section": 3,
+      "option_index": 3,
+      "option_value": 4,
+      "x": 1228,
+      "y": 1526,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1211,
+        1519,
+        1260,
+        1552
+      ],
+      "match_score": 0.556
+    },
+    {
+      "id": "s3_4",
+      "question_id": "s3",
+      "section": 3,
+      "option_index": 4,
+      "option_value": 5,
+      "x": 1277,
+      "y": 1526,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1260,
+        1519,
+        1309,
+        1552
+      ],
+      "match_score": 0.437
+    },
+    {
+      "id": "s4_0",
+      "question_id": "s4",
+      "section": 3,
+      "option_index": 0,
+      "option_value": 1,
+      "x": 1084,
+      "y": 1566,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1068,
+        1552,
+        1115,
+        1599
+      ],
+      "match_score": 0.43
+    },
+    {
+      "id": "s4_1",
+      "question_id": "s4",
+      "section": 3,
+      "option_index": 1,
+      "option_value": 2,
+      "x": 1131,
+      "y": 1566,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1115,
+        1552,
+        1163,
+        1599
+      ],
+      "match_score": 0.416
+    },
+    {
+      "id": "s4_2",
+      "question_id": "s4",
+      "section": 3,
+      "option_index": 2,
+      "option_value": 3,
+      "x": 1179,
+      "y": 1566,
+      "w": 17,
+      "h": 19,
+      "cell_rect": [
+        1163,
+        1552,
+        1211,
+        1599
+      ],
+      "match_score": 0.438
+    },
+    {
+      "id": "s4_3",
+      "question_id": "s4",
+      "section": 3,
+      "option_index": 3,
+      "option_value": 4,
+      "x": 1227,
+      "y": 1566,
+      "w": 20,
+      "h": 18,
+      "cell_rect": [
+        1211,
+        1552,
+        1260,
+        1599
+      ],
+      "match_score": 0.545
+    },
+    {
+      "id": "s4_4",
+      "question_id": "s4",
+      "section": 3,
+      "option_index": 4,
+      "option_value": 5,
+      "x": 1277,
+      "y": 1565,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1260,
+        1552,
+        1309,
+        1599
+      ],
+      "match_score": 0.429
+    },
+    {
+      "id": "s5_0",
+      "question_id": "s5",
+      "section": 3,
+      "option_index": 0,
+      "option_value": 1,
+      "x": 1083,
+      "y": 1614,
+      "w": 18,
+      "h": 18,
+      "cell_rect": [
+        1068,
+        1599,
+        1115,
+        1647
+      ],
+      "match_score": 0.397
+    },
+    {
+      "id": "s5_1",
+      "question_id": "s5",
+      "section": 3,
+      "option_index": 1,
+      "option_value": 2,
+      "x": 1131,
+      "y": 1614,
+      "w": 17,
+      "h": 18,
+      "cell_rect": [
+        1115,
+        1599,
+        1163,
+        1647
+      ],
+      "match_score": 0.393
+    },
+    {
+      "id": "s5_2",
+      "question_id": "s5",
+      "section": 3,
+      "option_index": 2,
+      "option_value": 3,
+      "x": 1178,
+      "y": 1613,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1163,
+        1599,
+        1211,
+        1647
+      ],
+      "match_score": 0.45
+    },
+    {
+      "id": "s5_3",
+      "question_id": "s5",
+      "section": 3,
+      "option_index": 3,
+      "option_value": 4,
+      "x": 1227,
+      "y": 1613,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1211,
+        1599,
+        1260,
+        1647
+      ],
+      "match_score": 0.556
+    },
+    {
+      "id": "s5_4",
+      "question_id": "s5",
+      "section": 3,
+      "option_index": 4,
+      "option_value": 5,
+      "x": 1276,
+      "y": 1612,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1260,
+        1599,
+        1309,
+        1647
+      ],
+      "match_score": 0.451
+    },
+    {
+      "id": "s6_0",
+      "question_id": "s6",
+      "section": 3,
+      "option_index": 0,
+      "option_value": 1,
+      "x": 1083,
+      "y": 1654,
+      "w": 18,
+      "h": 22,
+      "cell_rect": [
+        1068,
+        1647,
+        1115,
+        1679
+      ],
+      "match_score": 0.382
+    },
+    {
+      "id": "s6_1",
+      "question_id": "s6",
+      "section": 3,
+      "option_index": 1,
+      "option_value": 2,
+      "x": 1130,
+      "y": 1653,
+      "w": 18,
+      "h": 20,
+      "cell_rect": [
+        1115,
+        1647,
+        1163,
+        1679
+      ],
+      "match_score": 0.379
+    },
+    {
+      "id": "s6_2",
+      "question_id": "s6",
+      "section": 3,
+      "option_index": 2,
+      "option_value": 3,
+      "x": 1178,
+      "y": 1653,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1163,
+        1647,
+        1211,
+        1679
+      ],
+      "match_score": 0.466
+    },
+    {
+      "id": "s6_3",
+      "question_id": "s6",
+      "section": 3,
+      "option_index": 3,
+      "option_value": 4,
+      "x": 1227,
+      "y": 1653,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1211,
+        1647,
+        1260,
+        1679
+      ],
+      "match_score": 0.5
+    },
+    {
+      "id": "s6_4",
+      "question_id": "s6",
+      "section": 3,
+      "option_index": 4,
+      "option_value": 5,
+      "x": 1276,
+      "y": 1651,
+      "w": 19,
+      "h": 20,
+      "cell_rect": [
+        1260,
+        1647,
+        1309,
+        1679
+      ],
+      "match_score": 0.45
+    },
+    {
+      "id": "s7_0",
+      "question_id": "s7",
+      "section": 3,
+      "option_index": 0,
+      "option_value": 1,
+      "x": 1083,
+      "y": 1686,
+      "w": 17,
+      "h": 20,
+      "cell_rect": [
+        1068,
+        1679,
+        1115,
+        1711
+      ],
+      "match_score": 0.411
+    },
+    {
+      "id": "s7_1",
+      "question_id": "s7",
+      "section": 3,
+      "option_index": 1,
+      "option_value": 2,
+      "x": 1130,
+      "y": 1686,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1115,
+        1679,
+        1163,
+        1711
+      ],
+      "match_score": 0.441
+    },
+    {
+      "id": "s7_2",
+      "question_id": "s7",
+      "section": 3,
+      "option_index": 2,
+      "option_value": 3,
+      "x": 1178,
+      "y": 1686,
+      "w": 19,
+      "h": 18,
+      "cell_rect": [
+        1163,
+        1679,
+        1211,
+        1711
+      ],
+      "match_score": 0.494
+    },
+    {
+      "id": "s7_3",
+      "question_id": "s7",
+      "section": 3,
+      "option_index": 3,
+      "option_value": 4,
+      "x": 1227,
+      "y": 1685,
+      "w": 18,
+      "h": 18,
+      "cell_rect": [
+        1211,
+        1679,
+        1260,
+        1711
+      ],
+      "match_score": 0.471
+    },
+    {
+      "id": "s7_4",
+      "question_id": "s7",
+      "section": 3,
+      "option_index": 4,
+      "option_value": 5,
+      "x": 1276,
+      "y": 1684,
+      "w": 18,
+      "h": 18,
+      "cell_rect": [
+        1260,
+        1679,
+        1309,
+        1711
+      ],
+      "match_score": 0.37
+    },
+    {
+      "id": "s8_0",
+      "question_id": "s8",
+      "section": 3,
+      "option_index": 0,
+      "option_value": 1,
+      "x": 1082,
+      "y": 1718,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1068,
+        1711,
+        1115,
+        1743
+      ],
+      "match_score": 0.396
+    },
+    {
+      "id": "s8_1",
+      "question_id": "s8",
+      "section": 3,
+      "option_index": 1,
+      "option_value": 2,
+      "x": 1130,
+      "y": 1718,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1115,
+        1711,
+        1163,
+        1743
+      ],
+      "match_score": 0.451
+    },
+    {
+      "id": "s8_2",
+      "question_id": "s8",
+      "section": 3,
+      "option_index": 2,
+      "option_value": 3,
+      "x": 1177,
+      "y": 1717,
+      "w": 19,
+      "h": 20,
+      "cell_rect": [
+        1163,
+        1711,
+        1211,
+        1743
+      ],
+      "match_score": 0.463
+    },
+    {
+      "id": "s8_3",
+      "question_id": "s8",
+      "section": 3,
+      "option_index": 3,
+      "option_value": 4,
+      "x": 1226,
+      "y": 1716,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1211,
+        1711,
+        1260,
+        1743
+      ],
+      "match_score": 0.489
+    },
+    {
+      "id": "s8_4",
+      "question_id": "s8",
+      "section": 3,
+      "option_index": 4,
+      "option_value": 5,
+      "x": 1276,
+      "y": 1715,
+      "w": 17,
+      "h": 19,
+      "cell_rect": [
+        1260,
+        1711,
+        1309,
+        1743
+      ],
+      "match_score": 0.388
+    },
+    {
+      "id": "s9_0",
+      "question_id": "s9",
+      "section": 3,
+      "option_index": 0,
+      "option_value": 1,
+      "x": 1082,
+      "y": 1751,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1068,
+        1743,
+        1115,
+        1776
+      ],
+      "match_score": 0.381
+    },
+    {
+      "id": "s9_1",
+      "question_id": "s9",
+      "section": 3,
+      "option_index": 1,
+      "option_value": 2,
+      "x": 1129,
+      "y": 1751,
+      "w": 19,
+      "h": 18,
+      "cell_rect": [
+        1115,
+        1743,
+        1163,
+        1776
+      ],
+      "match_score": 0.461
+    },
+    {
+      "id": "s9_2",
+      "question_id": "s9",
+      "section": 3,
+      "option_index": 2,
+      "option_value": 3,
+      "x": 1177,
+      "y": 1750,
+      "w": 19,
+      "h": 18,
+      "cell_rect": [
+        1163,
+        1743,
+        1211,
+        1776
+      ],
+      "match_score": 0.488
+    },
+    {
+      "id": "s9_3",
+      "question_id": "s9",
+      "section": 3,
+      "option_index": 3,
+      "option_value": 4,
+      "x": 1226,
+      "y": 1749,
+      "w": 18,
+      "h": 18,
+      "cell_rect": [
+        1211,
+        1743,
+        1260,
+        1776
+      ],
+      "match_score": 0.453
+    },
+    {
+      "id": "s9_4",
+      "question_id": "s9",
+      "section": 3,
+      "option_index": 4,
+      "option_value": 5,
+      "x": 1275,
+      "y": 1747,
+      "w": 18,
+      "h": 18,
+      "cell_rect": [
+        1260,
+        1743,
+        1309,
+        1776
+      ],
+      "match_score": 0.352
+    },
+    {
+      "id": "s10_0",
+      "question_id": "s10",
+      "section": 3,
+      "option_index": 0,
+      "option_value": 1,
+      "x": 1082,
+      "y": 1783,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1068,
+        1776,
+        1115,
+        1808
+      ],
+      "match_score": 0.312
+    },
+    {
+      "id": "s10_1",
+      "question_id": "s10",
+      "section": 3,
+      "option_index": 1,
+      "option_value": 2,
+      "x": 1129,
+      "y": 1782,
+      "w": 19,
+      "h": 19,
+      "cell_rect": [
+        1115,
+        1776,
+        1163,
+        1808
+      ],
+      "match_score": 0.424
+    },
+    {
+      "id": "s10_2",
+      "question_id": "s10",
+      "section": 3,
+      "option_index": 2,
+      "option_value": 3,
+      "x": 1178,
+      "y": 1781,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1163,
+        1776,
+        1211,
+        1808
+      ],
+      "match_score": 0.349
+    },
+    {
+      "id": "s10_3",
+      "question_id": "s10",
+      "section": 3,
+      "option_index": 3,
+      "option_value": 4,
+      "x": 1226,
+      "y": 1780,
+      "w": 18,
+      "h": 19,
+      "cell_rect": [
+        1211,
+        1776,
+        1260,
+        1808
+      ],
+      "match_score": 0.38
+    },
+    {
+      "id": "s10_4",
+      "question_id": "s10",
+      "section": 3,
+      "option_index": 4,
+      "option_value": 5,
+      "x": 1275,
+      "y": 1779,
+      "w": 18,
+      "h": 18,
+      "cell_rect": [
+        1260,
+        1776,
+        1309,
+        1808
+      ],
+      "match_score": 0.247
+    }
+  ]
+}

@@ -1,0 +1,281 @@
+package com.opia.omr
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import android.provider.MediaStore
+import android.util.Log
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.ValueCallback
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.webkit.WebViewAssetLoader
+import org.json.JSONObject
+import org.opencv.android.OpenCVLoader
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.Executors
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var webView: WebView
+    private lateinit var db: SurveyDb
+    private lateinit var omr: OmrEngine
+    private lateinit var router: ApiRouter
+    private val executor = Executors.newFixedThreadPool(2)
+
+    private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingCameraUri: Uri? = null
+    private var pendingCaptureMode = false
+
+    private val cameraPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted && pendingCaptureMode) {
+                launchCameraIntent()
+            } else {
+                filePathCallback?.onReceiveValue(null)
+                filePathCallback = null
+                if (!granted) Toast.makeText(this, "Kamera izni gerekli.", Toast.LENGTH_SHORT).show()
+            }
+            pendingCaptureMode = false
+        }
+
+    private val fileChooserLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val cb = filePathCallback ?: return@registerForActivityResult
+            filePathCallback = null
+            if (result.resultCode != RESULT_OK) {
+                cb.onReceiveValue(null)
+                pendingCameraUri = null
+                return@registerForActivityResult
+            }
+            val data = result.data
+            val uris = mutableListOf<Uri>()
+            val camUri = pendingCameraUri
+            pendingCameraUri = null
+
+            when {
+                data?.clipData != null -> {
+                    val clip = data.clipData!!
+                    for (i in 0 until clip.itemCount) uris.add(clip.getItemAt(i).uri)
+                }
+                data?.data != null -> uris.add(data.data!!)
+                camUri != null -> uris.add(camUri)
+            }
+            cb.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())
+        }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        if (!OpenCVLoader.initLocal()) {
+            Log.e("OpiaOMR", "OpenCV yerel kütüphanesi yüklenemedi!")
+            Toast.makeText(this, "OpenCV başlatılamadı.", Toast.LENGTH_LONG).show()
+        }
+
+        db = SurveyDb(applicationContext)
+        omr = OmrEngine(applicationContext)
+        val gforms = GoogleFormsImporter(db)
+        router = ApiRouter(db, omr, gforms)
+
+        val rootAssetLoader = WebViewAssetLoader.Builder()
+            .setDomain("appassets.androidplatform.net")
+            .addPathHandler("/scans/", WebViewAssetLoader.InternalStoragePathHandler(this, omr.scansDir))
+            .addPathHandler("/") { path ->
+                val clean = path.trimStart('/').ifEmpty { "index.html" }
+                if (clean == "favicon.ico") {
+                    return@addPathHandler WebResourceResponse(
+                        "image/x-icon", "UTF-8", 204, "No Content", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0))
+                    )
+                }
+                val assetPath = "www/$clean"
+                try {
+                    val stream = assets.open(assetPath)
+                    val mime = when {
+                        clean.endsWith(".html") -> "text/html"
+                        clean.endsWith(".css") -> "text/css"
+                        clean.endsWith(".js") -> "application/javascript"
+                        clean.endsWith(".json") -> "application/json"
+                        clean.endsWith(".svg") -> "image/svg+xml"
+                        clean.endsWith(".png") -> "image/png"
+                        clean.endsWith(".jpg") || clean.endsWith(".jpeg") -> "image/jpeg"
+                        else -> "application/octet-stream"
+                    }
+                    WebResourceResponse(mime, "UTF-8", stream)
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            .build()
+
+        webView = WebView(this)
+        setContentView(webView)
+
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = true
+            loadWithOverviewMode = true
+            useWideViewPort = true
+            builtInZoomControls = false
+            displayZoomControls = false
+        }
+
+        webView.addJavascriptInterface(AndroidBridge(), "AndroidNative")
+
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                return rootAssetLoader.shouldInterceptRequest(request.url)
+            }
+        }
+
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                webView: WebView,
+                callback: ValueCallback<Array<Uri>>,
+                params: FileChooserParams
+            ): Boolean {
+                filePathCallback?.onReceiveValue(null)
+                filePathCallback = callback
+
+                if (params.isCaptureEnabled) {
+                    if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA)
+                        == PackageManager.PERMISSION_GRANTED
+                    ) {
+                        launchCameraIntent()
+                    } else {
+                        pendingCaptureMode = true
+                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                    }
+                    return true
+                }
+
+                val accept = params.acceptTypes.filter { !it.isNullOrBlank() }
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    }
+                    if (accept.isNotEmpty()) {
+                        val mimes = accept.mapNotNull { extOrMimeToMime(it) }.distinct().toTypedArray()
+                        if (mimes.isNotEmpty()) putExtra(Intent.EXTRA_MIME_TYPES, mimes)
+                    }
+                }
+                pendingCameraUri = null
+                fileChooserLauncher.launch(Intent.createChooser(intent, "Dosya Seç"))
+                return true
+            }
+        }
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (webView.canGoBack()) webView.goBack() else finish()
+            }
+        })
+
+        webView.loadUrl("https://appassets.androidplatform.net/index.html")
+    }
+
+    private fun extOrMimeToMime(token: String): String? = when (token.lowercase().trim()) {
+        ".jpg", ".jpeg", "image/jpeg" -> "image/jpeg"
+        ".png", "image/png" -> "image/png"
+        ".webp", "image/webp" -> "image/webp"
+        ".bmp", "image/bmp" -> "image/bmp"
+        ".tif", ".tiff", "image/tiff" -> "image/tiff"
+        ".pdf", "application/pdf" -> "application/pdf"
+        ".csv", "text/csv" -> "text/csv"
+        ".tsv", "text/tab-separated-values" -> "text/tab-separated-values"
+        ".xlsx", ".xlsm" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        ".zip", "application/zip" -> "application/zip"
+        else -> if (token.contains('/')) token else null
+    }
+
+    private fun launchCameraIntent() {
+        try {
+            val camDir = File(cacheDir, "camera").apply { mkdirs() }
+            val photoFile = File.createTempFile("opia_cam_", ".jpg", camDir)
+            val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", photoFile)
+            pendingCameraUri = uri
+            val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                putExtra(MediaStore.EXTRA_OUTPUT, uri)
+                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            fileChooserLauncher.launch(intent)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Kamera açılamadı: ${e.message}", Toast.LENGTH_SHORT).show()
+            filePathCallback?.onReceiveValue(null)
+            filePathCallback = null
+        }
+    }
+
+    private inner class AndroidBridge {
+        @JavascriptInterface
+        fun invoke(reqId: String, method: String, url: String, body: String) {
+            executor.execute {
+                try {
+                    val resultJson = router.dispatch(method, url, body)
+                    val safeReq = JSONObject.quote(reqId)
+                    val safePayload = JSONObject.quote(resultJson)
+                    runOnUiThread {
+                        webView.evaluateJavascript("window.__opiaResolve($safeReq, true, $safePayload);", null)
+                    }
+                } catch (e: Exception) {
+                    val errJson = JSONObject().put("detail", e.message ?: "Sunucu hatası").toString()
+                    val safeReq = JSONObject.quote(reqId)
+                    val safePayload = JSONObject.quote(errJson)
+                    runOnUiThread {
+                        webView.evaluateJavascript("window.__opiaResolve($safeReq, false, $safePayload);", null)
+                    }
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun download(url: String, fallbackName: String) {
+            executor.execute {
+                try {
+                    val export = router.buildDownload(url)
+                    val dir = File(cacheDir, "exports").apply { mkdirs() }
+                    val fname = export.filename.ifBlank { fallbackName.ifBlank { "opia_export.bin" } }
+                    val outFile = File(dir, fname)
+                    FileOutputStream(outFile).use { it.write(export.bytes) }
+                    val uri = FileProvider.getUriForFile(this@MainActivity, "${packageName}.fileprovider", outFile)
+                    runOnUiThread {
+                        val share = Intent(Intent.ACTION_SEND).apply {
+                            type = export.mimeType
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(Intent.EXTRA_SUBJECT, fname)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(Intent.createChooser(share, "$fname paylaş veya kaydet"))
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        Toast.makeText(this@MainActivity, "Dışa aktarma hatası: ${e.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        executor.shutdownNow()
+        db.close()
+        super.onDestroy()
+    }
+}

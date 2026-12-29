@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Opia Optik Okuyucu &amp; İstatistik Platformu — TÜBİTAK 2204-A</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='6' fill='%230F6B75'/%3E%3Crect x='5' y='5' width='7' height='7' rx='1' fill='white'/%3E%3Crect x='16' y='5' width='7' height='7' rx='1' fill='none' stroke='white' stroke-width='2'/%3E%3Crect x='5' y='16' width='7' height='7' rx='1' fill='none' stroke='white' stroke-width='2'/%3E%3Cpath d='M15.5 19.5l2.2 2.2 4.8-4.8' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <meta name="description" content="Opia TÜBİTAK 2204-A öğrenci anketi için taranmış kağıt ve fotoğraf tabanlı optik okuyucu, Google Forms içe aktarıcı ve istatistiksel analiz platformu." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+            <rect x="2" y="2" width="24" height="24" rx="5" stroke="currentColor" stroke-width="2" />
+            <rect x="6.5" y="6.5" width="6" height="6" rx="1" fill="currentColor" />
+            <rect x="15.5" y="6.5" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.6" />
+            <rect x="6.5" y="15.5" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.6" />
+            <path d="M15.2 18.6l2.1 2.1 4.4-4.4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>Opia Optik Okuyucu</h1>
+          <span class="brand-sub">TÜBİTAK 2204-A · Öğrenci Anketi ve Analiz</span>
+        </div>
+      </div>
+
+      <nav class="main-nav" role="tablist" aria-label="Ana Bölümler">
+        <button id="nav-scanner" class="nav-tab active" data-tab="scanner" role="tab" aria-selected="true">
+          <span>Optik Okuma</span>
+        </button>
+        <button id="nav-gforms" class="nav-tab" data-tab="gforms" role="tab" aria-selected="false">
+          <span>Google Forms</span>
+        </button>
+        <button id="nav-stats" class="nav-tab" data-tab="stats" role="tab" aria-selected="false">
+          <span>İstatistikler</span>
+        </button>
+        <button id="nav-records" class="nav-tab" data-tab="records" role="tab" aria-selected="false">
+          <span>Kayıtlar</span>
+          <span id="records-count-badge" class="count-badge">0</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <!-- TAB 1: OPTİK OKUMA -->
+    <section id="tab-scanner" class="tab-panel active" role="tabpanel" aria-labelledby="nav-scanner">
+      <div class="panel-intro">
+        <div>
+          <h2>Optik Form Okuma ve Doğrulama</h2>
+          <p>Taranmış A4 kâğıt (JPG, PNG, TIFF, çok sayfalı PDF) veya telefon fotoğrafı yükleyin. Her kutucuk doğrudan görsel üzerinde incelenebilir ve düzenlenebilir.</p>
+        </div>
+        <div class="source-mode-toggle" role="group" aria-label="Kaynak türü">
+          <button id="mode-photo" class="seg-btn active" data-source="optik_fotograf">Fotoğraf</button>
+          <button id="mode-scan" class="seg-btn" data-source="optik_tarama">Taranmış Kâğıt</button>
+        </div>
+      </div>
+
+      <div id="omr-dropzone" class="dropzone" tabindex="0">
+        <input id="omr-file-input" type="file" accept=".jpg,.jpeg,.png,.webp,.bmp,.tif,.tiff,.pdf" multiple hidden />
+        <input id="omr-camera-input" type="file" accept="image/*" capture="environment" hidden />
+        <div class="dropzone-icon" aria-hidden="true">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+            <path d="M12 18v-6" />
+            <path d="M9 15l3-3 3 3" />
+          </svg>
+        </div>
+        <p class="dropzone-title">Optik formları buraya sürükleyip bırakın</p>
+        <p class="dropzone-hint">JPG, PNG, WebP, TIFF veya çok sayfalı PDF · Birden fazla form aynı anda okunabilir</p>
+        <div class="dropzone-actions">
+          <button id="btn-omr-browse" type="button" class="btn btn-primary">Dosya Seç</button>
+          <button id="btn-omr-camera" type="button" class="btn btn-secondary">Kamerayla Çek</button>
+          <button id="btn-demo-filled" type="button" class="btn btn-ghost">Örnek Dolu Formla Dene</button>
+          <button id="btn-demo-blank" type="button" class="btn btn-ghost">Boş Formla Dene</button>
+        </div>
+      </div>
+
+      <div id="omr-progress" class="inline-banner hidden" aria-live="polite">
+        <div class="spinner"></div>
+        <span id="omr-progress-text">Formlar hizalanıyor ve okunuyor...</span>
+      </div>
+
+      <div id="omr-batch-section" class="hidden">
+        <div class="batch-header">
+          <div class="batch-meta">
+            <strong>Yüklenen Sayfalar</strong>
+            <span id="omr-batch-summary" class="muted"></span>
+          </div>
+          <div class="batch-actions">
+            <input id="omr-batch-name" type="text" class="input-sm" placeholder="Parti etiketi (örn. 10-A Sınıfı)" />
+            <button id="btn-save-all-clean" type="button" class="btn btn-primary btn-sm">Tüm Sorunsuzları Kaydet</button>
+            <button id="btn-clear-queue" type="button" class="btn btn-ghost btn-sm">Kuyruğu Temizle</button>
+          </div>
+        </div>
+        <div id="omr-queue-strip" class="queue-strip"></div>
+
+        <div id="omr-inspector" class="inspector-layout">
+          <!-- Left: Warped Form + Interactive SVG Overlay -->
+          <div class="card inspector-visual-card">
+            <div class="inspector-toolbar">
+              <div class="toolbar-group">
+                <button id="btn-zoom-out" type="button" class="btn-icon" title="Küçült">−</button>
+                <span id="zoom-readout" class="mono-sm">100%</span>
+                <button id="btn-zoom-in" type="button" class="btn-icon" title="Büyüt">+</button>
+                <label class="toggle-chip">
+                  <input id="chk-overlay" type="checkbox" checked />
+                  <span>Kutucuk Katmanı</span>
+                </label>
+              </div>
+              <div class="toolbar-group">
+                <button id="btn-rotate-90" type="button" class="btn btn-secondary btn-xs">90° Döndür</button>
+                <button id="btn-manual-corners" type="button" class="btn btn-secondary btn-xs">Manuel 4 Köşe Hizala</button>
+              </div>
+            </div>
+            <div class="sensitivity-bar">
+              <label for="slider-threshold">İşaretleme Eşiği:</label>
+              <input id="slider-threshold" type="range" min="0.08" max="0.38" step="0.01" value="0.16" />
+              <span id="threshold-value" class="mono-sm">0.16</span>
+              <span class="muted small">(Düşük: soluk kalem · Yüksek: sadece koyu iz)</span>
+            </div>
+            <div id="align-warnings" class="warning-strip hidden"></div>
+            <div class="visual-viewport" id="visual-viewport">
+              <div class="visual-canvas" id="visual-canvas">
+                <img id="warped-form-img" alt="Hizalanmış optik form" draggable="false" />
+                <svg id="omr-svg-overlay" xmlns="http://www.w3.org/2000/svg"></svg>
+              </div>
+            </div>
+            <div class="overlay-legend">
+              <span><i class="dot dot-ok"></i> İşaretli</span>
+              <span><i class="dot dot-low"></i> Düşük güven</span>
+              <span><i class="dot dot-conflict"></i> Çift işaret / Çakışma</span>
+              <span><i class="dot dot-empty"></i> Boş (tıklayarak değiştirin)</span>
+            </div>
+          </div>
+
+          <!-- Right: Structured Answer Editor -->
+          <div class="card inspector-editor-card">
+            <div class="editor-header">
+              <div>
+                <h3 id="inspector-filename">Form</h3>
+                <div id="inspector-align-meta" class="mono-xs muted"></div>
+              </div>
+              <div class="live-scores">
+                <div class="mini-kpi">
+                  <span class="mini-kpi-label">Kısım 2 Ort.</span>
+                  <strong id="inspector-ped-mean" class="mono-val">—</strong>
+                </div>
+                <div class="mini-kpi">
+                  <span class="mini-kpi-label">SUS (0–100)</span>
+                  <strong id="inspector-sus-score" class="mono-val">—</strong>
+                </div>
+              </div>
+            </div>
+            <div id="inspector-status-pills" class="status-pills"></div>
+            <div id="inspector-questions" class="editor-scroll"></div>
+            <div class="editor-footer">
+              <button id="btn-save-current" type="button" class="btn btn-primary btn-block">Bu Formu Onayla ve Kaydet</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: GOOGLE FORMS -->
+    <section id="tab-gforms" class="tab-panel" role="tabpanel" aria-labelledby="nav-gforms">
+      <div class="panel-intro">
+        <div>
+          <h2>Google Forms İstatistiklerini İçe Aktar</h2>
+          <p>Google Forms'tan dışa aktardığınız <code>.csv</code>, <code>.csv.zip</code>, <code>.tsv</code> veya Excel (<code>.xlsx</code>) yanıt dosyasını yükleyin. Türkçe karakterler ve Likert etiketleri otomatik tanınır.</p>
+        </div>
+        <a id="btn-download-sample-csv" class="btn btn-secondary" href="/api/import/google-forms/sample-csv" download="opia_google_forms_ornek.csv">
+          Örnek Google Forms CSV İndir
+        </a>
+      </div>
+
+      <div id="gforms-dropzone" class="dropzone dropzone-compact" tabindex="0">
+        <input id="gforms-file-input" type="file" accept=".csv,.tsv,.xlsx,.xlsm,.zip" hidden />
+        <p class="dropzone-title">Google Forms yanıt dosyasını buraya sürükleyin</p>
+        <p class="dropzone-hint">UTF-8 veya Windows-1254 (Türkçe) kodlamalı CSV, TSV, ZIP ya da XLSX desteklenir</p>
+        <button id="btn-gforms-browse" type="button" class="btn btn-primary">Dosya Seç</button>
+      </div>
+
+      <div id="gforms-preview-area" class="hidden">
+        <div class="card section-card">
+          <div class="card-head">
+            <div>
+              <h3 id="gforms-file-title">Eşleştirme Önizlemesi</h3>
+              <p id="gforms-summary-text" class="muted"></p>
+            </div>
+            <div class="gforms-commit-controls">
+              <label class="toggle-chip">
+                <input id="chk-skip-dups" type="checkbox" checked />
+                <span>Tekrarlananları Atla</span>
+              </label>
+              <input id="gforms-batch-name" type="text" class="input-sm" placeholder="Parti adı (isteğe bağlı)" />
+              <button id="btn-gforms-commit" type="button" class="btn btn-primary">İstatistiklere Ekle</button>
+            </div>
+          </div>
+
+          <div id="gforms-missing-warning" class="warning-strip hidden"></div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Dosya Sütunu</th>
+                  <th>Örnek Yanıtlar</th>
+                  <th>Eşleşen Anket Sorusu</th>
+                  <th>Güven</th>
+                </tr>
+              </thead>
+              <tbody id="gforms-mapping-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card section-card">
+          <div class="card-head">
+            <h3>İlk 5 Satır Önizleme</h3>
+            <span class="muted small">Seçilen sütun eşleştirmesine göre ayrıştırılmış değerler</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table data-table-compact">
+              <thead id="gforms-preview-head"></thead>
+              <tbody id="gforms-preview-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: İSTATİSTİKLER -->
+    <section id="tab-stats" class="tab-panel" role="tabpanel" aria-labelledby="nav-stats">
+      <div class="panel-intro">
+        <div>
+          <h2>Anket İstatistikleri ve Ölçek Analizi</h2>
+          <p>Optik okuyucudan ve Google Forms'tan gelen tüm yanıtlar tek veri havuzunda birleştirilir.</p>
+        </div>
+        <div class="export-group">
+          <button id="btn-export-xlsx" type="button" class="btn btn-primary btn-sm">Excel (.xlsx)</button>
+          <button id="btn-export-csv" type="button" class="btn btn-secondary btn-sm">CSV</button>
+          <button id="btn-export-json" type="button" class="btn btn-secondary btn-sm">JSON</button>
+        </div>
+      </div>
+
+      <div class="filter-bar card">
+        <div class="filter-field">
+          <label for="flt-source">Veri Kaynağı</label>
+          <select id="flt-source">
+            <option value="all">Tümü (Birleşik)</option>
+            <option value="optik">Sadece Optik Okuyucu</option>
+            <option value="google_forms">Sadece Google Forms</option>
+            <option value="optik_tarama">Optik: Taranmış Kâğıt</option>
+            <option value="optik_fotograf">Optik: Fotoğraf</option>
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="flt-consent">Katılım Onamı</label>
+          <select id="flt-consent">
+            <option value="approved_only">Sadece Onaylayanlar</option>
+            <option value="all">Tümü (Onam Filtresiz)</option>
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="flt-q2">Kurum Türü</label>
+          <select id="flt-q2"><option value="">Tümü</option></select>
+        </div>
+        <div class="filter-field">
+          <label for="flt-q3">Sınıf Düzeyi</label>
+          <select id="flt-q3"><option value="">Tümü</option></select>
+        </div>
+        <div class="filter-field">
+          <label for="flt-q4">Ders Modülü</label>
+          <select id="flt-q4"><option value="">Tümü</option></select>
+        </div>
+        <button id="btn-reset-filters" type="button" class="btn btn-ghost btn-sm">Sıfırla</button>
+      </div>
+
+      <div id="stats-empty-state" class="card empty-state hidden">
+        <h3>Henüz görüntülenecek veri yok</h3>
+        <p>Optik Okuma sekmesinden bir form taratın (veya örnek form ile deneyin) ya da Google Forms dosyanızı içe aktarın.</p>
+      </div>
+
+      <div id="stats-content">
+        <div id="stats-kpi-grid" class="kpi-grid"></div>
+
+        <div class="stats-block">
+          <div class="section-heading">
+            <h3>Kısım 1 — Demografik Bilgiler</h3>
+            <span class="muted small">Frekans (n) ve geçerli yanıt yüzdesi</span>
+          </div>
+          <div id="stats-demographics-grid" class="two-col-grid"></div>
+        </div>
+
+        <div class="stats-block">
+          <div class="section-heading">
+            <h3>Kısım 2 — Karşılaştırmalı Pedagojik ve Arayüz Değerlendirme</h3>
+            <span class="muted small">1 = Kesinlikle Katılmıyorum … 5 = Kesinlikle Katılıyorum</span>
+          </div>
+          <div class="card section-card">
+            <h4 class="sub-heading">Alt Boyut Ortalamaları (A–D)</h4>
+            <div id="stats-dimensions-chart"></div>
+          </div>
+          <div class="card section-card">
+            <h4 class="sub-heading">Madde Bazında Likert Dağılımı (12 Madde)</h4>
+            <div id="stats-ped-likert-legend" class="likert-legend"></div>
+            <div id="stats-ped-bars"></div>
+            <div class="table-wrap mt-lg">
+              <table class="data-table data-table-compact">
+                <thead>
+                  <tr>
+                    <th>Madde</th>
+                    <th>Boyut</th>
+                    <th>İfade</th>
+                    <th>n</th>
+                    <th>Ort.</th>
+                    <th>SS</th>
+                    <th>Med.</th>
+                    <th>Katılım (4+5)</th>
+                  </tr>
+                </thead>
+                <tbody id="stats-ped-table"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="stats-block">
+          <div class="section-heading">
+            <h3>Kısım 3 — Sistem Kullanılabilirlik Ölçeği (SUS)</h3>
+            <span class="muted small">Standart 0–100 skorlaması · Çift maddeler ters kodlanır</span>
+          </div>
+          <div class="two-col-grid">
+            <div class="card section-card">
+              <h4 class="sub-heading">SUS Kıyaslama Ölçeği (Bangor et al.)</h4>
+              <div id="stats-sus-gauge"></div>
+            </div>
+            <div class="card section-card">
+              <h4 class="sub-heading">SUS Skor Dağılımı (Histogram)</h4>
+              <div id="stats-sus-histogram"></div>
+            </div>
+          </div>
+          <div class="card section-card">
+            <h4 class="sub-heading">SUS Madde Bazında Yanıt Dağılımı (10 Madde)</h4>
+            <div class="table-wrap">
+              <table class="data-table data-table-compact">
+                <thead>
+                  <tr>
+                    <th>Madde</th>
+                    <th>Yön</th>
+                    <th>İfade</th>
+                    <th>1</th>
+                    <th>2</th>
+                    <th>3</th>
+                    <th>4</th>
+                    <th>5</th>
+                    <th>Ort.</th>
+                    <th>SS</th>
+                  </tr>
+                </thead>
+                <tbody id="stats-sus-table"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="stats-block">
+          <div class="section-heading">
+            <h3>Çapraz Karşılaştırmalar</h3>
+            <span class="muted small">Alt gruplara göre Kısım 2 ve SUS ortalamaları</span>
+          </div>
+          <div id="stats-crosstabs-grid" class="two-col-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: KAYITLAR -->
+    <section id="tab-records" class="tab-panel" role="tabpanel" aria-labelledby="nav-records">
+      <div class="panel-intro">
+        <div>
+          <h2>Kayıtlı Anket Yanıtları</h2>
+          <p>Tüm optik ve Google Forms kayıtlarını arayın, inceleyin, düzenleyin veya silin.</p>
+        </div>
+        <div class="records-top-actions">
+          <input id="rec-search" type="search" class="input-sm" placeholder="Dosya, kurum, sınıf ara..." />
+          <select id="rec-source-filter" class="input-sm">
+            <option value="all">Tüm Kaynaklar</option>
+            <option value="optik">Optik Okuyucu</option>
+            <option value="google_forms">Google Forms</option>
+          </select>
+          <button id="btn-bulk-delete" type="button" class="btn btn-danger btn-sm hidden">Seçilenleri Sil</button>
+        </div>
+      </div>
+
+      <div class="card section-card">
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th style="width:36px;"><input id="rec-select-all" type="checkbox" aria-label="Tümünü seç" /></th>
+                <th>Kaynak</th>
+                <th>Dosya / Parti</th>
+                <th>Tarih</th>
+                <th>Onam</th>
+                <th>Kurum / Sınıf / Modül</th>
+                <th>Kısım 2</th>
+                <th>SUS</th>
+                <th style="text-align:right;">İşlem</th>
+              </tr>
+            </thead>
+            <tbody id="records-table-body"></tbody>
+          </table>
+        </div>
+        <div id="records-empty" class="empty-state hidden">
+          <p>Henüz kayıt bulunmuyor.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MANUAL 4-CORNER MODAL -->
+  <div id="corners-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="corners-modal-title">
+    <div class="modal-backdrop" data-close-modal="corners-modal"></div>
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h3 id="corners-modal-title">Manuel 4 Köşe Hizalama</h3>
+        <button type="button" class="btn-icon" data-close-modal="corners-modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted small mb-sm">Tablo çerçevesinin 4 dış köşesine sırayla tıklayın (veya mevcut noktaları sürükleyin): <strong>1) Tablo 1 Üst-Sol</strong>, <strong>2) Tablo 1 Üst-Sağ</strong>, <strong>3) Tablo 3 Alt-Sağ</strong>, <strong>4) Tablo 3 Alt-Sol</strong>.</p>
+        <div class="corners-stage-wrap">
+          <div class="corners-stage" id="corners-stage">
+            <img id="corners-orig-img" alt="Orijinal form fotoğrafı" draggable="false" />
+            <svg id="corners-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-corners-reset" type="button" class="btn btn-ghost">Köşeleri Sıfırla</button>
+        <button id="btn-corners-apply" type="button" class="btn btn-primary">Hizala ve Yeniden Oku</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RECORD DETAIL / EDIT MODAL -->
+  <div id="record-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="record-modal-title">
+    <div class="modal-backdrop" data-close-modal="record-modal"></div>
+    <div class="modal-dialog modal-xl">
+      <div class="modal-header">
+        <div>
+          <h3 id="record-modal-title">Kayıt Düzenle</h3>
+          <span id="record-modal-sub" class="muted small"></span>
+        </div>
+        <button type="button" class="btn-icon" data-close-modal="record-modal">✕</button>
+      </div>
+      <div class="modal-body record-modal-body">
+        <div id="record-modal-visual" class="record-modal-visual hidden">
+          <img id="record-modal-img" alt="Kayıtlı tarama" />
+        </div>
+        <div id="record-modal-editor" class="record-modal-editor"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-record-delete" type="button" class="btn btn-danger">Kaydı Sil</button>
+        <div class="flex-spacer"></div>
+        <button type="button" class="btn btn-ghost" data-close-modal="record-modal">Kapat</button>
+        <button id="btn-record-save" type="button" class="btn btn-primary">Değişiklikleri Kaydet</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
